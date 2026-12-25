@@ -158,8 +158,6 @@ Três princípios orientam todas as etapas:
 
 ## Arquitetura da metodologia REA-3D
 
-![Arquitetura proposta do REA-3D: aquisição, Vision, Research, Reconstruction Core, Assembly, Kinematics, Validation e Export Engine](docs/images/rea3d-architecture.webp)
-
 O prompt é o núcleo de instruções do framework. As camadas abaixo organizam a implementação futura em módulos independentes, conectados por contratos de dados.
 
 ```mermaid
