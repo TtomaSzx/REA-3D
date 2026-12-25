@@ -1,0 +1,24 @@
+# Histórico de mudanças
+
+Use o [guia de atualização](README.md#atualizar) para acompanhar a branch `main`. As versões abaixo identificam o código do pacote. Os links apontam para os commits correspondentes. O Master Prompt tem versionamento próprio.
+
+## [0.2.1](https://github.com/TtomaSzx/REA-3D/commit/31d8e470ca2cab50fe92231d103c0238f0e8ace0)
+
+- `rea3d vision match` compara fotos com SIFT ou ORB, filtra pares com RANSAC e gera um grafo de ligações candidatas em `match-report.json`.
+- **Ao atualizar da 0.2.0**, execute `python -m pip install -e ".[vision]"` após baixar o código. O extra Vision passou a incluir OpenCV. Confira com `rea3d vision match --help` e rode a [demonstração](README.md#testar-sem-fotos).
+- O Master Prompt v1.4 orienta a revisão dos pontos em comum. Os manifestos da 0.2.0 continuam no mesmo formato.
+
+## [0.2.0](https://github.com/TtomaSzx/REA-3D/commit/a9b9ad52ed9740d2fbbc0126d5dcb74e7e25d074)
+
+- `rea3d vision scan` passou a gerar inventário, métricas de qualidade, dados ópticos e máscaras candidatas.
+- O processamento de imagens exige o extra `vision`. Os comandos de manifesto continuam disponíveis na instalação mínima.
+- O Master Prompt v1.3 incorporou a inspeção local de imagens.
+
+## [0.1.1](https://github.com/TtomaSzx/REA-3D/commit/2d12ea2c1a301038ddce8e8b98317140ca7c7b31)
+
+- Validação mais rigorosa de campos, referências, hierarquias e calibração. O Master Prompt v1.2 incorporou as regras do manifesto.
+- **Ao atualizar da 0.1.0**, valide seus manifestos antigos. Cada dimensão exige `value` e `unit`, mesmo quando nulos. Projetos com `calibrated` precisam de um registro de calibração e de controle independente declarado. Consulte o [guia de compatibilidade](docs/manifest-validation.md#compatibilidade).
+
+## 0.1.0
+
+- Primeira versão do protocolo, prompt e CLI com os comandos `init`, `validate` e `report`.

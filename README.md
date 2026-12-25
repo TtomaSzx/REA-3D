@@ -1,16 +1,148 @@
 # REA-3D
 
-**Reverse Engineering Architecture 3D** — metodologia aberta para reconstrução de objetos físicos a partir de evidências visuais e documentais, assistida por inteligência artificial.
+**[Instalar](#instalar) · [Atualizar](#atualizar) · [Testar sem fotos](#testar-sem-fotos) · [Usar suas fotos](#usar-suas-fotos) · [Histórico de versões](CHANGELOG.md)**
 
-O REA-3D organiza o processo de engenharia reversa desde a aquisição de fotografias até a reconstrução geométrica, a análise de montagem e a avaliação do modelo tridimensional. Sua proposta combina investigação técnica, visão computacional, fotogrametria e modelagem paramétrica, de acordo com a qualidade das referências disponíveis.
+O **REA-3D** (Reverse Engineering Architecture 3D) ajuda a documentar objetos físicos e comparar fotografias para projetos de engenharia reversa. A **v0.2.1** organiza evidências, valida manifestos e encontra pontos em comum entre imagens. A reconstrução automática de malhas 3D ainda está no [roadmap](docs/roadmap.md).
+
+Quer usar apenas as instruções em um chat de IA? Abra o [Master Prompt v1.4](prompts/REA-3D-MASTER.md) e siga o [guia de uso do prompt](#use-o-prompt-em-um-agente-externo). Essa opção dispensa a instalação local.
+
+## Instalar
+
+Tenha **Git e Python 3.10 ou superior** com suporte a ambientes virtuais. Os comandos abaixo instalam a ferramenta de linha de comando (CLI) com o módulo de análise de imagens (Vision).
+
+**Linux, macOS e GitHub Codespaces** · Em um Codespace já aberto na raiz do REA-3D, comece em `python3 -m venv .venv`.
+
+```bash
+git clone https://github.com/TtomaSzx/REA-3D.git
+cd REA-3D
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -e ".[vision]"
+rea3d --help
+rea3d validate examples/nimbo-110/project.json
+```
+
+<details>
+<summary><strong>Windows — PowerShell</strong></summary>
+
+```powershell
+git clone https://github.com/TtomaSzx/REA-3D.git
+cd REA-3D
+py -3 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -e ".[vision]"
+rea3d --help
+rea3d validate examples/nimbo-110/project.json
+```
+
+Se o PowerShell bloquear a ativação, use `.\.venv\Scripts\python.exe` e `.\.venv\Scripts\rea3d.exe` no lugar de `python` e `rea3d`. Isso dispensa alterações na política de execução.
+
+</details>
+
+A ajuda deve listar `init`, `validate`, `report` e `vision`. A validação do exemplo deve imprimir `Manifest valid`. Para conferir também o processamento de imagens, [rode a demonstração](#testar-sem-fotos).
+
+Para trabalhar apenas com manifestos JSON, substitua a instalação acima por `python -m pip install -e .`. Ao abrir outro terminal, entre na pasta do repositório e repita somente a ativação do ambiente.
+
+## Atualizar
+
+Se você já clonou o projeto, reutilize a pasta e o ambiente virtual. A branch `main` recebe melhorias entre versões. Confira o [histórico de mudanças](CHANGELOG.md) antes de atualizar.
+
+**1. Confira a cópia local.** Na raiz do REA-3D, ative o ambiente com `source .venv/bin/activate` no Bash ou `.\.venv\Scripts\Activate.ps1` no PowerShell. Execute os comandos abaixo em qualquer um dos dois terminais.
+
+```sh
+git status --short --branch
+git remote -v
+git rev-parse --short HEAD
+```
+
+O fluxo abaixo pressupõe que você esteja em `main` e que `origin` aponte para este repositório. Se editou arquivos do código, salve as alterações em um commit próprio ou guarde uma cópia antes de prosseguir. Faça backup dos seus dados privados, inclusive arquivos ignorados pelo Git.
+
+**2. Atualize o código e as dependências.** Execute uma linha por vez. Se o Git recusar a atualização, pare e consulte a [solução de problemas](#problemas-comuns).
+
+```sh
+git pull --ff-only origin main
+python -m pip install -e ".[vision]"
+python -m pip check
+```
+
+O Git baixa as mudanças e só avança quando o histórico permite atualização direta. O comando do pip reaplica os requisitos do projeto no ambiente ativo. Para a instalação mínima, use `python -m pip install -e .` nessa etapa.
+
+**3. Confira o resultado.** Verifique a versão do pacote e o commit instalado. Uma revisão de documentação pode mudar apenas o commit.
+
+```sh
+python -c "import rea3d; print(rea3d.__version__)"
+git log -1 --oneline
+rea3d validate examples/nimbo-110/project.json
+```
+
+Se você já tem um manifesto, rode também `rea3d validate caminho/do/projeto/project.json` com o caminho real. A atualização do código não migra seus projetos nem recalcula relatórios antigos.
+
+**Instalou por ZIP?** Extraia a nova versão em outra pasta e siga [Instalar](#instalar) a partir da criação do ambiente virtual. Mantenha a cópia anterior até conferir seus projetos. Para receber futuras atualizações com Git, faça a clonagem uma vez.
+
+## Testar sem fotos
+
+Com Vision instalado, rode na raiz do repositório. A demonstração cria duas vistas sintéticas relacionadas e uma imagem independente.
+
+```sh
+python examples/vision-synthetic/matching.py captures/demo-01
+rea3d vision scan captures/demo-01 --output artifacts/scan-demo-01
+rea3d vision match captures/demo-01 --output artifacts/match-demo-01
+```
+
+O resultado esperado é **3 imagens processadas, 3 pares comparados e 1 ligação candidata**. Confira as métricas em `artifacts/scan-demo-01/vision-report.json` e o grafo em `artifacts/match-demo-01/match-report.json`. Ao repetir, troque `01` por `02` nos caminhos de entrada e saída para preservar a execução anterior.
+
+## Usar suas fotos
+
+Crie `captures/meu-objeto/` e coloque as fotografias da mesma peça nessa pasta. Use uma imagem para inspecionar a qualidade e pelo menos duas imagens diferentes para comparar vistas. Trabalhe com a peça na mesma posição de montagem e fotografe ângulos com detalhes em comum.
+
+```sh
+rea3d vision scan captures/meu-objeto --output artifacts/scan-01
+rea3d vision match captures/meu-objeto --output artifacts/match-01 --detector sift
+```
+
+| Onde olhar | O que conferir |
+| --- | --- |
+| `vision-report.json` | Resolução, luminosidade, nitidez e arquivos duplicados |
+| `match-report.json` → `graph.edges` | Pares com correspondências candidatas. Confira se os pontos pertencem à peça ou ao fundo. |
+| `match-report.json` → `graph.isolated` | Vistas sem ligação. Experimente fotografar um ângulo intermediário. |
+
+O processamento da CLI é local. O Git ignora `captures/` e `artifacts/` por padrão. Guarde uma cópia de segurança das fotos e dos resultados. Use uma pasta de saída nova a cada execução. Consulte o [guia do Vision](docs/vision.md) para máscaras, ORB, limites e interpretação das métricas.
+
+## Registrar um projeto
+
+O manifesto é um arquivo JSON que relaciona evidências, componentes, dimensões e hipóteses. Este exemplo cria o projeto ao lado da pasta do repositório.
+
+```sh
+rea3d init ../meu-projeto --name "Meu objeto"
+rea3d validate ../meu-projeto/project.json
+rea3d report ../meu-projeto/project.json
+```
+
+Execute `init` uma vez. Edite `project.json` com os dados revisados e repita `validate` e `report`. Os relatórios de imagem ficam separados do manifesto. A validação verifica a consistência dos registros e das referências. Consulte o [exemplo Nimbo 110](examples/nimbo-110/project.json) e as [regras de calibração](docs/manifest-validation.md).
+
+## Problemas comuns
+
+| Sintoma | Como resolver |
+| --- | --- |
+| `rea3d` não encontrado | Reative o ambiente da pasta correta e confira `python -m pip show rea3d`. |
+| Vision pede dependências ou falta `cv2` | Com o ambiente ativo, execute `python -m pip install -e ".[vision]"`. |
+| `File exists` | Escolha outro diretório para a saída. Para um projeto existente, use `validate` ou `report`. |
+| `Not possible to fast-forward` | Confira `git status` e `git log --oneline --left-right HEAD...origin/main`. Preserve os commits locais em uma branch antes de reconciliar os históricos. |
+| `not a git repository` | Entre na pasta clonada. Se baixou um ZIP, siga as instruções de [atualização](#atualizar). |
+
+## Use o prompt em um agente externo
+
+1. Abra o [REA-3D Master Prompt](prompts/REA-3D-MASTER.md).
+2. Copie seu conteúdo para o chat ou agente de IA.
+3. Envie as fotografias e explique a finalidade da reconstrução.
+4. Peça a análise das evidências e a seleção do método adequado.
+5. Solicite um inventário de evidências, hipóteses e um manifesto JSON; revise os dados e forneça novas referências. Se o agente tiver ferramentas 3D, peça a reconstrução como etapa separada.
+
+**O REA-3D v0.2.1 não gera modelos 3D nem exporta malhas.** Um agente externo com ferramentas pode executar as etapas disponíveis; um chat sem ferramentas deve limitar suas afirmações à análise que realmente consegue realizar. Nenhum dos dois deve declarar uma reconstrução ou teste que não executou.
 
 ![Fluxo conceitual REA-3D: fotografias, reconstrução, malha 3D e modelo de engenharia reversa](docs/images/rea3d-overview.webp)
 
 *Visão conceitual do projeto: as fotografias alimentam a reconstrução; a geometria resultante é organizada e validada conforme a finalidade técnica do objeto.*
-
-## Estado do projeto — v0.2.1
-
-A v0.2.1 entrega o protocolo, o prompt, a CLI de manifestos e o primeiro módulo funcional REA Vision: inventário de imagens, metadados, métricas de qualidade, máscaras candidatas e comparação de vistas por SIFT ou ORB. **Fotogrametria, reconstrução 3D, CAD, cinemática e renderização ainda são planejados.** Os diagramas representam a arquitetura de destino, não uma execução automática disponível hoje.
 
 ## O que é a metodologia REA-3D?
 
@@ -43,6 +175,9 @@ flowchart TD
     Q --> E["REA Export Engine"]
     Q -. "Corrigir e revisar" .-> C
 ```
+
+<details>
+<summary>Ver as oito etapas, entradas e saídas previstas</summary>
 
 ### 1. Aquisição de evidências
 
@@ -107,6 +242,8 @@ Converte o resultado efetivamente produzido para o formato adequado à aplicaç�
 
 A v0.1 gera manifestos JSON. Os demais formatos são objetivos de desenvolvimento.
 
+</details>
+
 ## Confiança e escala
 
 A metodologia classifica as características do objeto para evitar que estimativas sejam confundidas com medidas ou observações confirmadas.
@@ -141,62 +278,6 @@ O protocolo combina **10 classes de referência × 6 padrões de captura × 4 n�
 
 Veja o [guia de captura](docs/photography-guide.md), a [matriz de perfis e avaliação](docs/capture-profiles.md) e [confiança e escala](docs/confidence-system.md).
 
-## Use o prompt em um agente externo
-
-1. Abra o [REA-3D Master Prompt](prompts/REA-3D-MASTER.md).
-2. Copie seu conteúdo para o chat ou agente de IA.
-3. Envie as fotografias e explique a finalidade da reconstrução.
-4. Peça a análise das evidências e a seleção do método adequado.
-5. Solicite um inventário de evidências, hipóteses e um manifesto JSON; revise os dados e forneça novas referências. Se o agente tiver ferramentas 3D, peça a reconstrução como etapa separada.
-
-**O REA-3D v0.2.1 não gera modelos 3D nem exporta malhas.** Um agente externo com ferramentas pode executar as etapas disponíveis; um chat sem ferramentas deve limitar suas afirmações à análise que realmente consegue realizar. Nenhum dos dois deve declarar uma reconstrução ou teste que não executou.
-
-## CLI — manifestos
-
-Python 3.10+; nenhuma dependência externa para os comandos de manifesto. Vision é um extra opcional.
-
-```sh
-python -m venv .venv
-source .venv/bin/activate
-python -m pip install -e .
-rea3d init meu-projeto --name "Meu objeto"
-rea3d validate meu-projeto/project.json
-rea3d report meu-projeto/project.json
-rea3d validate examples/nimbo-110/project.json
-```
-
-No Windows, use `.venv\Scripts\activate` para ativar o ambiente.
-
-O manifesto registra evidências, componentes, dimensões, nível de confiança e relações de montagem. O JSON Schema define o contrato estrutural; a CLI verifica também IDs únicos, referências, ciclos e consistência da calibração declarada. Veja o [contrato de validação](docs/manifest-validation.md). A CLI não executa visão computacional ou comparação de superfícies.
-
-Exemplo mínimo de manifesto válido (sem escala absoluta):
-
-```json
-{"schema_version":"1.0","name":"Meu objeto","scale":"relative",
- "evidence":[],"components":[],"dimensions":[]}
-```
-
-A validação desse exemplo comprova apenas consistência dos metadados; não demonstra que exista geometria reconstruída.
-
-## REA Vision — processamento local de imagens
-
-```sh
-python -m pip install -e ".[vision]"
-rea3d vision scan captures/ --output artifacts/vision-01 --mask border
-```
-
-A saída contém `vision-report.json` e, quando produzidas, máscaras candidatas PNG. O procedimento não altera nem envia as fotos. Use uma pasta de saída nova; o fundo uniforme é uma condição da heurística de borda, não uma garantia de segmentação.
-
-Para comparar diferentes vistas da mesma peça, execute o comando abaixo.
-
-```sh
-rea3d vision match captures/ --output artifacts/match-01 --detector sift
-```
-
-Abra `match-report.json` e consulte `graph.edges` para os pares candidatos e `graph.isolated` para fotos sem ligação. Confira se os pontos correspondem à peça. Um fundo estampado pode gerar ligações indevidas.
-
-Para uma demonstração sintética reproduzível, métricas, limitações e parâmetros, consulte [REA Vision v0.2.1](docs/vision.md).
-
 ## Estudo de caso: Nimbo 110
 
 O primeiro estudo de caso surgiu da reconstrução de um suporte articulado para monitor. Ele demonstrou a necessidade de modelar a carcaça, a morsa, os braços, os encaixes e a placa de fixação como partes independentes, além de separar a hipótese de instalação de portas USB das características observadas.
@@ -205,6 +286,7 @@ O [manifesto de exemplo](examples/nimbo-110/project.json) registra essa interpre
 
 ## Documentação
 
+- [Histórico de versões e mudanças de compatibilidade](CHANGELOG.md)
 - [Metodologia e arquitetura](docs/methodology.md)
 - [Guia de captura](docs/photography-guide.md)
 - [Perfis de captura e avaliação de viabilidade](docs/capture-profiles.md)
@@ -217,9 +299,13 @@ O [manifesto de exemplo](examples/nimbo-110/project.json) registra essa interpre
 
 ## Testes
 
+Para contribuir ou verificar uma atualização completa, execute a suíte na raiz do repositório com o ambiente virtual ativo.
+
 ```sh
 python -m pip install -e ".[test,vision]"
 python -m unittest discover -s tests -v
 ```
+
+## Licença
 
 A licença [MIT](LICENSE) aplica-se ao código e documentação original do projeto. Recursos de terceiros mantêm suas próprias licenças. Fotografias privadas e modelos de terceiros não estão incluídos.
