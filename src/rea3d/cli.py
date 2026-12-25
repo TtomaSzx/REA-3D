@@ -203,8 +203,27 @@ def main(argv=None):
     init.add_argument("--name", required=True)
     for cmd in ("validate", "report"):
         sub.add_parser(cmd).add_argument("manifest", type=Path)
+    vision = sub.add_parser("vision", help="inspect photos locally (optional vision extra)")
+    vision_sub = vision.add_subparsers(dest="vision_command", required=True)
+    scan_cmd = vision_sub.add_parser("scan")
+    scan_cmd.add_argument("input", type=Path)
+    scan_cmd.add_argument("--output", required=True, type=Path)
+    scan_cmd.add_argument("--mask", choices=("none", "border", "alpha"), default="none")
+    scan_cmd.add_argument("--threshold", type=int, default=35)
+    scan_cmd.add_argument("--max-side", type=int, default=1024)
     args = parser.parse_args(argv)
     try:
+        if args.command == "vision":
+            try:
+                from rea3d.vision import scan
+            except ImportError:
+                print('ERROR: install vision dependencies: python -m pip install "rea3d[vision]" (or -e ".[vision]" in the repo)')
+                return 1
+            report = scan(args.input, args.output, args.mask, args.threshold, args.max_side)
+            summary = report["summary"]
+            print(f"Photos: {summary['total']} | ok: {summary['ok']} | errors: {summary['errors']} | candidate masks: {summary['candidate_masks']}")
+            print(args.output / "vision-report.json")
+            return int(summary["errors"] > 0)
         if args.command == "init":
             args.directory.mkdir(parents=True, exist_ok=True)
             path = args.directory / "project.json"

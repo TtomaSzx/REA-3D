@@ -8,9 +8,9 @@ O REA-3D organiza o processo de engenharia reversa desde a aquisição de fotogr
 
 *Visão conceitual do projeto: as fotografias alimentam a reconstrução; a geometria resultante é organizada e validada conforme a finalidade técnica do objeto.*
 
-## Estado do projeto — v0.1.1
+## Estado do projeto — v0.2.0
 
-A série v0.1 entrega o protocolo REA-3D, um prompt reutilizável, documentação e uma CLI Python para registrar e validar projetos. **Os motores de visão computacional, fotogrametria, CAD, cinemática e renderização ainda são planejados.** Os diagramas representam a arquitetura de destino, não uma execução automática disponível hoje.
+A v0.2.0 entrega o protocolo, o prompt, a CLI de manifestos e o primeiro módulo funcional REA Vision: inventário de imagens, metadados, métricas de qualidade e máscaras candidatas locais. **Fotogrametria, reconstrução 3D, CAD, cinemática e renderização ainda são planejados.** Os diagramas representam a arquitetura de destino, não uma execução automática disponível hoje.
 
 ## O que é a metodologia REA-3D?
 
@@ -54,9 +54,9 @@ Esta camada reúne imagens, vídeos, manuais, desenhos, especificações e medi�
 
 ### 2. REA Vision — análise computacional
 
-Transforma fotografias em informações úteis à reconstrução. A proposta inclui segmentação do objeto, avaliação de foco e iluminação, correção de distorção, detecção de silhuetas, identificação de características locais e correspondência de pontos entre perspectivas.
+Transforma fotografias em informações úteis à reconstrução. A v0.2.0 calcula métricas de luminosidade e nitidez, metadados ópticos, hashes, orientação EXIF e máscaras candidatas por fundo uniforme ou canal alfa. Correção de distorção, segmentação semântica, detecção de características e correspondência multivista ainda são planejadas.
 
-**Saídas esperadas:** máscaras, características, correspondências, parâmetros de câmera quando estimáveis e indicadores de qualidade.
+**Saídas atuais:** relatório JSON de imagens e máscaras PNG candidatas, quando solicitadas. Veja [REA Vision](docs/vision.md). Características, correspondências e parâmetros de câmera estimados são saídas futuras.
 
 ### 3. REA Research — investigação técnica
 
@@ -121,7 +121,7 @@ A metodologia classifica as características do objeto para evitar que estimativ
 
 ### Captura com e sem referência dimensional
 
-O REA-3D adapta a reconstrução aos recursos que cada usuário tem no momento. O **Master Prompt v1.2** inclui captura com régua, trena, paquímetro, medidas escritas, referências padronizadas, alvos calibrados, sensores e combinações de escalas.
+O REA-3D adapta a reconstrução aos recursos que cada usuário tem no momento. O **Master Prompt v1.3** inclui captura com régua, trena, paquímetro, medidas escritas, referências padronizadas, alvos calibrados, sensores e combinações de escalas.
 
 | Situação | Estratégia |
 | --- | --- |
@@ -149,11 +149,11 @@ Veja o [guia de captura](docs/photography-guide.md), a [matriz de perfis e avali
 4. Peça a análise das evidências e a seleção do método adequado.
 5. Solicite um inventário de evidências, hipóteses e um manifesto JSON; revise os dados e forneça novas referências. Se o agente tiver ferramentas 3D, peça a reconstrução como etapa separada.
 
-**O REA-3D v0.1.1 não gera modelos 3D nem exporta malhas.** Um agente externo com ferramentas pode executar as etapas disponíveis; um chat sem ferramentas deve limitar suas afirmações à análise que realmente consegue realizar. Nenhum dos dois deve declarar uma reconstrução ou teste que não executou.
+**O REA-3D v0.2.0 não gera modelos 3D nem exporta malhas.** Um agente externo com ferramentas pode executar as etapas disponíveis; um chat sem ferramentas deve limitar suas afirmações à análise que realmente consegue realizar. Nenhum dos dois deve declarar uma reconstrução ou teste que não executou.
 
-## Implementação inicial — CLI
+## CLI — manifestos
 
-Python 3.10+; nenhuma dependência externa em tempo de execução.
+Python 3.10+; nenhuma dependência externa para os comandos de manifesto. Vision é um extra opcional.
 
 ```sh
 python -m venv .venv
@@ -178,6 +178,17 @@ Exemplo mínimo de manifesto válido (sem escala absoluta):
 
 A validação desse exemplo comprova apenas consistência dos metadados; não demonstra que exista geometria reconstruída.
 
+## REA Vision — processamento local de imagens
+
+```sh
+python -m pip install -e ".[vision]"
+rea3d vision scan captures/ --output artifacts/vision-01 --mask border
+```
+
+A saída contém `vision-report.json` e, quando produzidas, máscaras candidatas PNG. O procedimento não altera nem envia as fotos. Use uma pasta de saída nova; o fundo uniforme é uma condição da heurística de borda, não uma garantia de segmentação.
+
+Para uma demonstração sintética reproduzível, métricas, limitações e parâmetros, consulte [REA Vision v0.2.0](docs/vision.md).
+
 ## Estudo de caso: Nimbo 110
 
 O primeiro estudo de caso surgiu da reconstrução de um suporte articulado para monitor. Ele demonstrou a necessidade de modelar a carcaça, a morsa, os braços, os encaixes e a placa de fixação como partes independentes, além de separar a hipótese de instalação de portas USB das características observadas.
@@ -194,11 +205,12 @@ O [manifesto de exemplo](examples/nimbo-110/project.json) registra essa interpre
 - [Estudo de caso Nimbo 110](examples/nimbo-110/README.md)
 - [Contrato de dados](schemas/project.schema.json)
 - [Regras de validação e calibração declarada](docs/manifest-validation.md)
+- [REA Vision — guia técnico](docs/vision.md)
 
 ## Testes
 
 ```sh
-python -m pip install -e ".[test]"
+python -m pip install -e ".[test,vision]"
 python -m unittest discover -s tests -v
 ```
 
