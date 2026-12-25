@@ -1,16 +1,137 @@
 # REA-3D
 
-**Reverse Engineering Architecture 3D** — metodologia aberta para reconstrução de objetos físicos a partir de evidências visuais e documentais, assistida por IA.
+**Reverse Engineering Architecture 3D** — metodologia aberta para reconstrução de objetos físicos a partir de evidências visuais e documentais, assistida por inteligência artificial.
 
-## Estado: v0.1.0
+O REA-3D organiza o processo de engenharia reversa desde a aquisição de fotografias até a reconstrução geométrica, a análise de montagem e a avaliação do modelo tridimensional. Sua proposta combina investigação técnica, visão computacional, fotogrametria e modelagem paramétrica, de acordo com a qualidade das referências disponíveis.
 
-A primeira versão entrega o protocolo REA-3D, um prompt reutilizável e uma CLI Python para registrar e validar projetos. Não inclui ainda um motor de fotogrametria, geração de malhas, CAD, cinemática, renderização ou análise automática de fotografias.
+![Fluxo conceitual REA-3D: fotografias, reconstrução, malha 3D e modelo de engenharia reversa](docs/images/rea3d-overview.webp)
+
+*Visão conceitual do projeto: as fotografias alimentam a reconstrução; a geometria resultante é organizada e validada conforme a finalidade técnica do objeto.*
+
+## Estado do projeto — v0.1.0
+
+A primeira versão entrega o protocolo REA-3D, um prompt reutilizável, documentação e uma CLI Python para registrar e validar projetos. **Os motores de visão computacional, fotogrametria, CAD, cinemática e renderização ainda são planejados.** Os diagramas representam a arquitetura de destino, não uma execução automática disponível hoje.
+
+## O que é a metodologia REA-3D?
+
+A metodologia reconstrói objetos com base em evidências. O processo pode começar com uma única imagem, mas a confiabilidade das partes reconstruídas depende dos dados disponíveis, da perspectiva, da escala e do método empregado.
+
+O objetivo é produzir um modelo adequado ao seu uso: visualização, estudo estrutural, simulação de montagem, desenvolvimento de acessórios ou, quando validado dimensionalmente, fabricação. Uma malha visualmente semelhante ao objeto não comprova sua compatibilidade mecânica.
+
+Três princípios orientam todas as etapas:
+
+- **Fidelidade:** preservar silhueta, proporções, cavidades, articulações, encaixes e características realmente observáveis.
+- **Rastreabilidade:** associar afirmações e dimensões às fontes de evidência, registrar hipóteses e manter o histórico de correções.
+- **Validação:** comparar o resultado com referências e declarar os testes e limitações efetivamente verificados.
+
+## Arquitetura da metodologia REA-3D
+
+![Arquitetura proposta do REA-3D: aquisição, Vision, Research, Reconstruction Core, Assembly, Kinematics, Validation e Export Engine](docs/images/rea3d-architecture.webp)
+
+O prompt é o núcleo de instruções do framework. As camadas abaixo organizam a implementação futura em módulos independentes, conectados por contratos de dados.
+
+```mermaid
+flowchart TD
+    A["Aquisição de evidências"] --> V["REA Vision"]
+    A --> R["REA Research"]
+    V --> C["REA Reconstruction Core"]
+    R --> C
+    C --> S["REA Assembly"]
+    C --> K["REA Kinematics"]
+    S --> Q["REA Validation"]
+    K --> Q
+    Q --> E["REA Export Engine"]
+    Q -. "Corrigir e revisar" .-> C
+```
+
+### 1. Aquisição de evidências
+
+Esta camada reúne imagens, vídeos, manuais, desenhos, especificações e medições físicas. Cada referência deve ser identificada e relacionada à variante correta do objeto.
+
+**Entradas:** fotografias externas e internas, componentes desmontados, referências dimensionais e documentação.
+
+**Saídas:** inventário de fontes, classificação de vistas, informações de escala e lacunas de evidência.
+
+### 2. REA Vision — análise computacional
+
+Transforma fotografias em informações úteis à reconstrução. A proposta inclui segmentação do objeto, avaliação de foco e iluminação, correção de distorção, detecção de silhuetas, identificação de características locais e correspondência de pontos entre perspectivas.
+
+**Saídas esperadas:** máscaras, características, correspondências, parâmetros de câmera quando estimáveis e indicadores de qualidade.
+
+### 3. REA Research — investigação técnica
+
+Busca informações complementares para interpretar o objeto: manuais, documentação de fabricante, desenhos e repositórios abertos. Cada dado deve ser associado à fonte e à versão correspondente, sem confundir dimensões de embalagem com o produto.
+
+**Saídas esperadas:** referências verificadas, especificações relevantes e hipóteses documentadas. O motor de pesquisa automatizado é planejado; o protocolo já orienta agentes de IA.
+
+### 4. REA Reconstruction Core — reconstrução geométrica
+
+Seleciona a técnica conforme as evidências: fotogrametria, Structure from Motion (SfM), Multi-View Stereo (MVS), reconstrução de malhas ou modelagem paramétrica orientada por imagens.
+
+Com referência dimensional verificável, o modelo pode ser calibrado. Quando não há escala confiável, a reconstrução trabalha com proporções relativas.
+
+**Saídas esperadas:** nuvens de pontos, malhas, geometria paramétrica, transformações e registro de escala.
+
+### 5. REA Assembly — estrutura e montagem
+
+Decompõe o objeto em peças independentes: carcaças, fixações, placas, articulações, conectores e outros componentes. Define relações de montagem para que sejam possíveis a inspeção individual e a vista explodida.
+
+**Saídas esperadas:** hierarquia de componentes, interfaces, posições e parâmetros. A v0.1 já registra relações de componentes no manifesto; a montagem geométrica ainda é planejada.
+
+### 6. REA Kinematics — movimentos e articulações
+
+Representa pivôs, eixos, graus de liberdade e relações entre componentes móveis. Os limites de movimento devem ser documentados ou identificados como ilustrativos. A movimentação visual não constitui teste de resistência.
+
+**Saídas esperadas:** juntas, transformações hierárquicas, poses e controles de movimento.
+
+### 7. REA Validation — verificação
+
+Confronta a reconstrução com fotografias e documentação. Avalia silhuetas, proporções, posições, cavidades, encaixes, oclusões, topologia e possíveis interferências, conforme a finalidade do modelo.
+
+Se forem encontradas divergências, a geometria retorna à etapa de reconstrução para revisão. A v0.1 verifica a estrutura do manifesto e suas referências, mas não a exatidão geométrica.
+
+**Saídas esperadas:** relatório de validação, limitações, divergências registradas e dados que precisam ser confirmados.
+
+### 8. REA Export Engine — distribuição
+
+Converte o resultado efetivamente produzido para o formato adequado à aplicação. A exportação depende da natureza e qualidade do modelo.
+
+| Formato | Finalidade prevista |
+| --- | --- |
+| HTML | Visualização interativa no navegador |
+| GLB / glTF | Geometria, materiais e compartilhamento 3D |
+| OBJ / PLY | Malhas e nuvens de pontos |
+| STEP | Sólidos CAD e interoperabilidade |
+| STL | Prototipagem quando a malha e a escala forem verificadas |
+| JSON | Parâmetros, evidências e relações de montagem |
+
+A v0.1 gera manifestos JSON. Os demais formatos são objetivos de desenvolvimento.
+
+## Confiança e escala
+
+A metodologia classifica as características do objeto para evitar que estimativas sejam confundidas com medidas ou observações confirmadas.
+
+| Classificação | Interpretação |
+| --- | --- |
+| `observed` | Diretamente observada na fonte |
+| `documented` | Confirmada por documentação correspondente |
+| `inferred` | Inferida a partir de relações visuais ou geométricas |
+| `hypothetical` | Hipótese de reconstrução ou proposta de montagem |
+| `unknown` | Ainda não determinada |
+
+Sem régua, paquímetro ou outra referência de escala verificável, o projeto pode continuar em proporções relativas, mas não deve declarar medidas reais de fabricação. Veja [confiança e escala](docs/confidence-system.md).
 
 ## Comece pelo prompt
 
-Copie [prompts/REA-3D-MASTER.md](prompts/REA-3D-MASTER.md) para um chat ou agente de IA e forneça fotografias e a finalidade da reconstrução. Um agente com ferramentas pode executar as etapas; um chat sem ferramentas deve limitar suas afirmações à análise que realmente consegue realizar.
+1. Abra o [REA-3D Master Prompt](prompts/REA-3D-MASTER.md).
+2. Copie seu conteúdo para o chat ou agente de IA.
+3. Envie as fotografias e explique a finalidade da reconstrução.
+4. Peça a análise das evidências e a seleção do método adequado.
+5. Revise o modelo entregue, fornecendo novas referências ou correções quando possível.
 
-## CLI
+Um agente com ferramentas pode executar as etapas disponíveis; um chat sem ferramentas deve limitar suas afirmações à análise que realmente consegue realizar. Nenhum dos dois deve declarar uma reconstrução ou teste que não executou.
+
+## Implementação inicial — CLI
 
 Python 3.10+; nenhuma dependência externa em tempo de execução.
 
@@ -25,6 +146,14 @@ rea3d validate examples/nimbo-110/project.json
 ```
 
 No Windows, use `.venv\Scripts\activate` para ativar o ambiente.
+
+O manifesto registra evidências, componentes, dimensões, nível de confiança e relações de montagem. A CLI verifica consistência básica e referências; não executa visão computacional ou comparação de superfícies.
+
+## Estudo de caso: Nimbo 110
+
+O primeiro estudo de caso surgiu da reconstrução de um suporte articulado para monitor. Ele demonstrou a necessidade de modelar a carcaça, a morsa, os braços, os encaixes e a placa de fixação como partes independentes, além de separar a hipótese de instalação de portas USB das características observadas.
+
+O [manifesto de exemplo](examples/nimbo-110/project.json) registra essa estrutura sem medidas inventadas. As fotografias privadas e a geometria experimental não são distribuídas neste repositório.
 
 ## Documentação
 
@@ -41,4 +170,4 @@ No Windows, use `.venv\Scripts\activate` para ativar o ambiente.
 PYTHONPATH=src python -m unittest discover -s tests -v
 ```
 
-A licença MIT aplica-se ao código e documentação original do projeto. Recursos de terceiros mantêm suas próprias licenças. Fotografias privadas e modelos de terceiros não estão incluídos.
+A licença [MIT](LICENSE) aplica-se ao código e documentação original do projeto. Recursos de terceiros mantêm suas próprias licenças. Fotografias privadas e modelos de terceiros não estão incluídos.
