@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rea3d"
+version = "0.1.0"
+description = "Evidence-first reverse engineering project manifests"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+readme = "README.md"
+
+[project.scripts]
+rea3d = "rea3d.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

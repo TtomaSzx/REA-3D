@@ -1,0 +1,78 @@
+{
+  "schema_version": "1.0",
+  "name": "Nimbo 110 — estudo de caso",
+  "scale": "relative",
+  "evidence": [
+    {
+      "id": "e1",
+      "kind": "other",
+      "source": "Registro textual histórico do estudo de caso: fotografias do usuário não distribuídas."
+    }
+  ],
+  "components": [
+    {
+      "id": "body",
+      "name": "Carcaça da base",
+      "confidence": "inferred",
+      "evidence_ids": [
+        "e1"
+      ],
+      "parent_id": null
+    },
+    {
+      "id": "clamp",
+      "name": "Morsa metálica",
+      "confidence": "inferred",
+      "evidence_ids": [
+        "e1"
+      ],
+      "parent_id": "body"
+    },
+    {
+      "id": "lower",
+      "name": "Braço inferior",
+      "confidence": "inferred",
+      "evidence_ids": [
+        "e1"
+      ],
+      "parent_id": "body"
+    },
+    {
+      "id": "upper",
+      "name": "Braço superior",
+      "confidence": "inferred",
+      "evidence_ids": [
+        "e1"
+      ],
+      "parent_id": "lower"
+    },
+    {
+      "id": "vesa",
+      "name": "Placa VESA articulada",
+      "confidence": "inferred",
+      "evidence_ids": [
+        "e1"
+      ],
+      "parent_id": "upper"
+    },
+    {
+      "id": "usb",
+      "name": "Conectores USB de retrofit",
+      "confidence": "hypothetical",
+      "evidence_ids": [
+        "e1"
+      ],
+      "parent_id": "body"
+    }
+  ],
+  "dimensions": [
+    {
+      "id": "width",
+      "name": "Largura da base",
+      "value": null,
+      "unit": null,
+      "confidence": "unknown",
+      "evidence_ids": []
+    }
+  ]
+}

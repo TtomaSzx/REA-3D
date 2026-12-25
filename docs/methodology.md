@@ -1,0 +1,19 @@
+# Metodologia e arquitetura
+
+REA-3D trata cada reconstrução como uma hipótese verificável, ligada a evidências.
+
+| Etapa | Entrada | Saída |
+|---|---|---|
+| Aquisição | fotos, vídeo, documentos | inventário de fontes |
+| Vision | imagens e metadados | máscaras, correspondências, poses |
+| Reconstruction | vistas calibradas ou proporções | nuvem/mesh ou CAD |
+| Assembly | componentes | hierarquia e interfaces |
+| Kinematics | juntas, pivôs | movimentos |
+| Validation | referências e modelo | relatório de diferenças |
+| Export | modelo validado para finalidade | artefatos |
+
+A v0.1 implementa somente o inventário, a hierarquia e os controles de metadados via CLI. Os demais módulos são contratos conceituais; não há promessa de reconstrução automática.
+
+Fluxo sugerido: quando fotos têm sobreposição e textura, testar SfM/MVS; se a peça é lisa, reflexiva, desmontada em poses incompatíveis ou tem poucos ângulos, preferir modelagem paramétrica orientada por referências. Uma malha fotogramétrica pode orientar CAD sem representar diretamente tolerâncias ou encaixes.
+
+Cada etapa deverá declarar entradas, configuração, ferramenta e outputs. Nunca confundir documentação da ferramenta com execução.
