@@ -211,13 +211,26 @@ def main(argv=None):
     scan_cmd.add_argument("--mask", choices=("none", "border", "alpha"), default="none")
     scan_cmd.add_argument("--threshold", type=int, default=35)
     scan_cmd.add_argument("--max-side", type=int, default=1024)
+    match = vision_sub.add_parser("match", help="compare image pairs using OpenCV")
+    match.add_argument("input", type=Path)
+    match.add_argument("--output", required=True, type=Path)
+    match.add_argument("--detector", choices=("sift", "orb"), default="sift")
+    match.add_argument("--max-side", type=int, default=1024)
+    match.add_argument("--window", type=int, help="compare only the next N unique images")
     args = parser.parse_args(argv)
     try:
         if args.command == "vision":
             try:
+                if args.vision_command == "match":
+                    from rea3d.matching import match_directory
+                    report = match_directory(args.input, args.output, args.detector,
+                                             args.max_side, args.window)
+                    print(f"Pairs: {len(report['pairs'])} | links: {len(report['graph']['edges'])}")
+                    print(args.output / "match-report.json")
+                    return int(report["incomplete"])
                 from rea3d.vision import scan
             except ImportError:
-                print('ERROR: install vision dependencies: python -m pip install "rea3d[vision]" (or -e ".[vision]" in the repo)')
+                print('ERROR: install vision dependencies: python -m pip install -e ".[vision]"')
                 return 1
             report = scan(args.input, args.output, args.mask, args.threshold, args.max_side)
             summary = report["summary"]

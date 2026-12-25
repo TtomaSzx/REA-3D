@@ -1,10 +1,10 @@
-# REA Vision — v0.2.0
+# REA Vision — v0.2.1
 
 Primeira implementação computacional do REA-3D. Este módulo trabalha localmente sobre arquivos de imagem, sem enviar fotografias para serviços externos. Não produz malhas, nuvens de pontos, poses, medidas reais ou probabilidades de sucesso.
 
 ## Instalação e execução
 
-Python 3.10+. A CLI de manifestos continua sem dependências externas; Vision usa o extra opcional Pillow e NumPy.
+Python 3.10+. A CLI de manifestos continua sem dependências externas; Vision usa o extra opcional com Pillow, NumPy e OpenCV.
 
 ```sh
 python -m pip install -e ".[vision]"
@@ -51,7 +51,7 @@ O modo `border` supõe fundo aproximadamente uniforme e objeto separado das bord
 
 O modo `alpha` utiliza canal alfa acima de 127, quando existe transparência. Não identifica semanticamente o objeto.
 
-As máscaras resultantes têm a resolução da amostra orientada, não a resolução original, e são PNG em escala de cinza (0 fundo, 255 candidato). Estados: `not_requested`, `candidate`, `rejected`. Uma candidata precisa de revisão visual. Fundos complexos, sombras, superfícies reflexivas e objetos da cor do fundo podem produzir erros ou rejeições. O sistema ainda não inclui segmentação por IA, correspondência de características entre fotos, classificação de vistas ou calibração de câmera.
+As máscaras resultantes têm a resolução da amostra orientada, não a resolução original, e são PNG em escala de cinza (0 fundo, 255 candidato). Estados: `not_requested`, `candidate`, `rejected`. Uma candidata precisa de revisão visual. Fundos complexos, sombras, superfícies reflexivas e objetos da cor do fundo podem produzir erros ou rejeições. O sistema ainda não inclui segmentação por IA, classificação de vistas ou calibração de câmera.
 
 ## Contrato de saída e privacidade
 
@@ -68,4 +68,39 @@ python -m pip install -e ".[test,vision]"
 python -m unittest discover -s tests -v
 ```
 
-As imagens da demonstração são geradas deterministicamente (retângulo nítido e versão suavizada), não fotos de objetos reais. Os testes verificam operações e casos negativos; não constituem benchmark de acurácia em fotografias de campo. Próxima etapa: integração de características e correspondências multivista com OpenCV e validação em conjuntos de fotos autorizadas.
+As imagens da demonstração são geradas deterministicamente (retângulo nítido e versão suavizada), não fotos de objetos reais. Os testes verificam operações e casos negativos; não constituem benchmark de acurácia em fotografias de campo.
+
+## Comparação de vistas na v0.2.1
+
+Para encontrar fotos que podem mostrar uma mesma região, instale o extra atualizado e execute um dos detectores. Cada execução usa uma pasta de saída nova.
+
+```sh
+python -m pip install -e ".[vision]"
+rea3d vision match captures/ --output artifacts/match-sift
+rea3d vision match captures/ --detector orb --output artifacts/match-orb
+```
+
+O comando lê diretamente as imagens e usa a mesma orientação e resolução de análise de `scan`. Dispensa um relatório prévio. Examina o quadro inteiro, inclusive o fundo. Em fotografias de uma peça sobre um tecido estampado, uma ligação pode ser sustentada pelo tecido. Antes de usar a ligação, confira onde os pontos caíram em ambas as imagens.
+
+### Como interpretar match-report.json
+
+- Em `images`, localize os IDs, caminhos relativos, hashes, resoluções e quantidades de pontos. Arquivos idênticos ficam registrados como duplicados. Apenas a primeira ocorrência válida entra no grafo.
+- Em `graph.edges`, cada ligação indica suporte geométrico candidato. `components` agrupa vistas conectadas. Confira `isolated` para identificar possíveis lacunas de textura, sobreposição ou enquadramento. Se dois grupos mostram a mesma peça, tente fotografar uma vista intermediária que mostre detalhes dos dois.
+- Em `pairs`, consulte `reason` nos pares rejeitados. Para candidatos, `inlier_xyxy` guarda linhas [x1, y1, x2, y2] em pixels das amostras orientadas. A origem está no canto superior esquerdo. A ordem é a de `images` no par. Para converter à resolução orientada, aplique por eixo a razão entre `oriented_size_px` e `analysis_size_px`, levando em conta os centros dos pixels.
+- A homografia transforma pontos da primeira vista na segunda. `planar_frame_overlap_fraction` fornece duas frações de área dos quadros sob essa transformação, uma por vista. A estimativa depende da validade do modelo plano em todo o enquadramento. Evite extrapolar uma face para a peça inteira.
+- A matriz fundamental descreve a restrição epipolar x2ᵀ F x1 ≈ 0. Nesse caso a sobreposição de área fica nula no JSON (`null`). `support_area_fraction` mede a área relativa do fecho convexo dos pontos aceitos em cada imagem. `inlier_fraction` mede a fração de correspondências únicas que apoiam o modelo. Nenhum desses indicadores fornece precisão dimensional ou probabilidade de reconstrução.
+
+### Critérios experimentais
+
+Até 1.500 descritores por imagem. SIFT usa distância L2 e ORB usa Hamming. Exigimos que a melhor distância seja menor que 0,75 vezes a segunda nos dois sentidos e que os vizinhos sejam recíprocos. O algoritmo remove pontos repetidos no mesmo pixel arredondado. RANSAC tenta primeiro homografia (3 px, mínimo de 12 correspondências consistentes), depois matriz fundamental (1,5 px, mínimo de 20). Cada modelo precisa de pelo menos 35% de suporte entre os pares únicos e de 2% de cobertura espacial em cada quadro. Esses limites são heurísticos. Simetrias, padrões repetitivos, paralaxe, reflexos e movimentos de articulações podem invalidar a interpretação. O comando ainda não calcula poses, profundidade ou escala.
+
+Por padrão, n fotos únicas geram n(n−1)/2 comparações. Para uma sequência ordenada pelo nome, use `--window 4` para comparar cada foto com até quatro anteriores válidas e únicas. Pares fora da janela ficam sem avaliação. A janela limita a memória dos descritores, mas o relatório cresce com a quantidade de pares e pontos. Com menos de duas imagens únicas utilizáveis ou falhas de leitura/processamento, a CLI sinaliza erro. A ausência de ligações em uma análise concluída é um resultado válido. O relatório contém caminhos e coordenadas potencialmente sensíveis.
+
+### Experimento reproduzível
+
+```sh
+python examples/vision-synthetic/matching.py captures/pair-demo
+rea3d vision match captures/pair-demo --output artifacts/pair-demo
+```
+
+O gerador cria uma textura A, uma transformação em perspectiva B e uma textura independente C. O resultado esperado é um par candidato A–B e C isolada. Contagens exatas podem variar entre versões. Este exemplo verifica a operação em condições controladas. A avaliação com capturas independentes de objetos físicos permanece pendente.

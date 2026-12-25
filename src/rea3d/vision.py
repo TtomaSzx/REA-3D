@@ -107,6 +107,12 @@ def _mask(sample, rgb, mode, threshold, has_transparency):
 
 def inspect_photo(path, mask_mode="none", threshold=35, max_side=1024):
     """Return computed metadata and optionally a candidate mask at analysis resolution."""
+    details, candidate, _ = analyze_image(path, mask_mode, threshold, max_side)
+    return details, candidate
+
+
+def analyze_image(path, mask_mode, threshold, max_side):
+    """Return inspection results and the same oriented RGB sample for matching."""
     with path.open("rb") as stream:
         if path.stat().st_size > MAX_BYTES:
             raise ValueError("image exceeds file size limit")
@@ -140,7 +146,7 @@ def inspect_photo(path, mask_mode="none", threshold=35, max_side=1024):
                 "camera": camera, "quality": _quality(rgb),
                 "has_transparency": has_transparency,
                 "mask": mask,
-            }, candidate
+            }, candidate, rgb
 
 
 def _inputs(source):

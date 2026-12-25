@@ -1,0 +1,210 @@
+"""Local pairwise matching in oriented, downsampled pixel coordinates."""
+from collections import deque
+import json
+from pathlib import Path
+
+import cv2
+import numpy as np
+from PIL import Image
+
+from . import __version__
+from .vision import _inputs, analyze_image
+
+RATIO = 0.75
+LIMIT = 1500
+MIN_FRACTION = 0.35
+MIN_AREA = 0.02
+
+
+def _features(rgb, detector):
+    gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
+    if min(gray.shape) < 32:
+        return np.empty((0, 2), np.float32), None
+    keys, descriptors = detector.detectAndCompute(gray, None)
+    points = np.asarray([k.pt for k in keys[:LIMIT]], np.float32).reshape(-1, 2)
+    return points, descriptors[:LIMIT] if descriptors is not None else None
+
+
+def _neighbors(matcher, first, second):
+    result = {}
+    for pair in matcher.knnMatch(first, second, k=2):
+        if len(pair) == 2 and pair[0].distance < RATIO * pair[1].distance:
+            result[pair[0].queryIdx] = pair[0].trainIdx
+    return result
+
+
+def _coverage(points, size):
+    return cv2.contourArea(cv2.convexHull(points)) / (size[0] * size[1])
+
+
+def _planar_overlap(matrix, sizes):
+    """Project both image footprints. Skip unbounded or degenerate projections."""
+    result = []
+    for transform, source, target in ((matrix, *sizes), (np.linalg.inv(matrix), *sizes[::-1])):
+        w, h = source
+        corners = np.array([[0, 0], [w, 0], [w, h], [0, h]], np.float32)
+        depths = corners @ transform[2, :2] + transform[2, 2]
+        if depths.min() <= 0 <= depths.max():
+            return None
+        projected = cv2.perspectiveTransform(corners[None], transform)[0]
+        if not np.isfinite(projected).all() or not cv2.isContourConvex(projected):
+            return None
+        w, h = target
+        frame = np.array([[0, 0], [w, 0], [w, h], [0, h]], np.float32)
+        area, _ = cv2.intersectConvexConvex(projected, frame)
+        fraction = area / (w * h)
+        if not 0 < fraction <= 1.00001:
+            return None
+        result.append(min(fraction, 1.0))
+    return result[::-1]
+
+
+def _geometry(a, b, sizes):
+    # Prefer a planar explanation. Epipolar support alone cannot establish depth.
+    for model, minimum in (("homography", 12), ("fundamental", 20)):
+        if len(a) < minimum:
+            continue
+        if model == "homography":
+            matrix, mask = cv2.findHomography(a, b, cv2.RANSAC, 3.0)
+        else:
+            matrix, mask = cv2.findFundamentalMat(a, b, cv2.FM_RANSAC, 1.5, 0.99)
+        if (matrix is None or matrix.shape != (3, 3) or mask is None
+                or not np.isfinite(matrix).all()):
+            continue
+        keep = mask.ravel() != 0
+        count = int(keep.sum())
+        if count < minimum or count / len(a) < MIN_FRACTION:
+            continue
+        left, right = a[keep], b[keep]
+        coverage = [_coverage(left, sizes[0]), _coverage(right, sizes[1])]
+        if min(coverage) < MIN_AREA:
+            continue
+        if model == "homography" and np.linalg.matrix_rank(matrix) != 3:
+            continue
+        overlap = _planar_overlap(matrix, sizes) if model == "homography" else None
+        if model == "homography" and overlap is None:
+            continue
+        return {"status": "candidate", "model": model, "matrix": matrix.tolist(),
+                "planar_frame_overlap_fraction": overlap,
+                "inliers": count, "inlier_fraction": count / len(a),
+                "support_area_fraction": coverage,
+                "inlier_xyxy": np.column_stack((left, right)).tolist()}
+    return {"status": "rejected", "reason": "insufficient_geometric_support"}
+
+
+def _compare(first, second, norm):
+    a, da = first
+    b, db = second
+    if da is None or db is None or min(len(da), len(db)) < 2:
+        return {"status": "rejected", "reason": "insufficient_features", "mutual": 0}
+    matcher = cv2.BFMatcher(norm)
+    forward = _neighbors(matcher, da, db)
+    backward = _neighbors(matcher, db, da)
+    pairs = [(i, j) for i, j in forward.items() if backward.get(j) == i]
+    # SIFT can assign multiple orientations to one physical keypoint.
+    left_seen, right_seen, unique = set(), set(), []
+    for i, j in pairs:
+        u, v = tuple(np.rint(a[i])), tuple(np.rint(b[j]))
+        if u not in left_seen and v not in right_seen:
+            unique.append((i, j))
+            left_seen.add(u)
+            right_seen.add(v)
+    result = {"mutual": len(pairs), "unique_matches": len(unique)}
+    if len(unique) < 12:
+        return {**result, "status": "rejected", "reason": "too_few_matches"}
+    i, j = np.asarray(unique).T
+    return {**result, "points": (a[i], b[j])}
+
+
+def _graph(nodes, pairs):
+    neighbors = {node: set() for node in nodes}
+    edges = []
+    for pair in pairs:
+        if pair["status"] == "candidate":
+            a, b = pair["images"]
+            edges.append([a, b])
+            neighbors[a].add(b)
+            neighbors[b].add(a)
+    seen, components = set(), []
+    for node in nodes:
+        if node in seen:
+            continue
+        stack, component = [node], []
+        while stack:
+            current = stack.pop()
+            if current not in seen:
+                seen.add(current)
+                component.append(current)
+                stack.extend(neighbors[current])
+        components.append(sorted(component))
+    return {"nodes": nodes, "edges": edges, "components": components,
+            "isolated": [n for n in nodes if not neighbors[n]]}
+
+
+def match_directory(source, output, detector="sift", max_side=1024, window=None):
+    source, output = Path(source), Path(output)
+    if detector not in ("sift", "orb") or not 64 <= max_side <= 2048:
+        raise ValueError("choose sift or orb and a max-side from 64 to 2048")
+    if window is not None and window < 1:
+        raise ValueError("window must be positive")
+    paths, root = _inputs(source)
+    if len(paths) < 2:
+        raise ValueError("matching requires at least two images")
+    if output.resolve().is_relative_to(root.resolve()):
+        raise ValueError("output directory must be outside the input directory")
+    output.mkdir(parents=True, exist_ok=False)
+    if detector == "sift":
+        extractor, norm = cv2.SIFT_create(nfeatures=LIMIT), cv2.NORM_L2
+    else:
+        extractor, norm = cv2.ORB_create(nfeatures=LIMIT), cv2.NORM_HAMMING
+    images, pairs, nodes, seen = [], [], [], {}
+    active = deque(maxlen=window)
+    failed = False
+    for index, path in enumerate(paths, 1):
+        key = f"photo-{index:04d}"
+        record = {"id": key, "path": path.relative_to(root).as_posix()}
+        images.append(record)
+        try:
+            details, _, rgb = analyze_image(path, "none", 35, max_side)
+            digest = details["sha256"]
+            size = details["analysis_size_px"]
+            record.update(sha256=digest, analysis_size_px=size,
+                          oriented_size_px=details["oriented_size_px"])
+            if digest in seen:
+                record.update(status="duplicate", duplicate_of=seen[digest])
+                continue
+            current = _features(rgb, extractor)
+        except (OSError, ValueError, SyntaxError, OverflowError, TypeError, KeyError,
+                IndexError, Image.DecompressionBombError, cv2.error) as exc:
+            record.update(status="error", error_type=type(exc).__name__)
+            failed = True
+            continue
+        seen[digest] = key
+        record.update(status="ok", keypoints=len(current[0]))
+        nodes.append(key)
+        for other, prior, prior_size in active:
+            pair = {"images": [other, key]}
+            try:
+                matches = _compare(prior, current, norm)
+                points = matches.pop("points", None)
+                pair.update(matches)
+                if points is not None:
+                    pair.update(_geometry(*points, (prior_size, size)))
+            except (cv2.error, np.linalg.LinAlgError):
+                pair.update(status="error", reason="geometry_or_matching_error")
+                failed = True
+            pairs.append(pair)
+        active.append((key, current, size))
+    report = {"report_version": "1.0", "pipeline": "rea3d.vision.match",
+              "software": {"rea3d": __version__, "opencv": cv2.__version__, "numpy": np.__version__},
+              "settings": {"detector": detector, "max_side": max_side, "window": window,
+                           "feature_limit": LIMIT, "ratio": RATIO, "min_inlier_fraction": MIN_FRACTION,
+                           "min_support_area_fraction": MIN_AREA},
+              "images": images, "pairs": pairs, "graph": _graph(nodes, pairs),
+              "incomplete": failed or len(nodes) < 2,
+              "limitations": ["Candidate links can follow the background.",
+                              "Hull coverage is not physical overlap, depth or precision."]}
+    with (output / "match-report.json").open("x", encoding="utf-8") as handle:
+        json.dump(report, handle, ensure_ascii=False, allow_nan=False, indent=2)
+        handle.write("\n")
+    return report

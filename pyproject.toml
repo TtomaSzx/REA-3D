@@ -4,14 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "rea3d"
-version = "0.2.0"
+version = "0.2.1"
 description = "Evidence-first reverse engineering manifests and photo inspection"
 requires-python = ">=3.10"
 license = {text = "MIT"}
 readme = "README.md"
 
 [project.optional-dependencies]
-vision = ["Pillow>=10,<14", "numpy>=1.24,<3"]
+vision = ["Pillow>=10,<14", "numpy>=1.24,<3", "opencv-python-headless>=4.10,<6"]
 test = ["jsonschema>=4.18,<5"]
 
 [project.scripts]
