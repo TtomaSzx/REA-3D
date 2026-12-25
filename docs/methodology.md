@@ -16,4 +16,6 @@ A v0.1 implementa somente o inventário, a hierarquia e os controles de metadado
 
 Fluxo sugerido: quando fotos têm sobreposição e textura, testar SfM/MVS; se a peça é lisa, reflexiva, desmontada em poses incompatíveis ou tem poucos ângulos, preferir modelagem paramétrica orientada por referências. Uma malha fotogramétrica pode orientar CAD sem representar diretamente tolerâncias ou encaixes.
 
+A aquisição segue o [guia de captura](photography-guide.md) e a [matriz de perfis](capture-profiles.md): identificar recursos do usuário, escolher a estratégia de fotografia, combinar escalas globais/locais quando necessário e avaliar viabilidade por finalidade. A classificação de confiança, os cálculos de referência e a necessidade de verificação independente estão em [confiança e escala](confidence-system.md). A metodologia v1.1 é uma instrução de trabalho; a CLI v0.1 não automatiza esses cálculos.
+
 Cada etapa deverá declarar entradas, configuração, ferramenta e outputs. Nunca confundir documentação da ferramenta com execução.

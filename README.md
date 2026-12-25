@@ -119,7 +119,27 @@ A metodologia classifica as características do objeto para evitar que estimativ
 | `hypothetical` | Hipótese de reconstrução ou proposta de montagem |
 | `unknown` | Ainda não determinada |
 
-Sem régua, paquímetro ou outra referência de escala verificável, o projeto pode continuar em proporções relativas, mas não deve declarar medidas reais de fabricação. Veja [confiança e escala](docs/confidence-system.md).
+### Captura com e sem referência dimensional
+
+O REA-3D adapta a reconstrução aos recursos que cada usuário tem no momento. O **Master Prompt v1.1** inclui captura com régua, trena, paquímetro, medidas escritas, referências padronizadas, alvos calibrados, sensores e combinações de escalas.
+
+| Situação | Estratégia |
+| --- | --- |
+| Sem referência verificável | Reconstrução relativa; lacunas declaradas |
+| Régua na mesma face | Razão pixel/mm em plano retificado e verificado |
+| Trena ou escala longa | Calibração de conjunto, se a geometria e os pontos forem adequados |
+| Paquímetro ou micrômetro | Medidas críticas de detalhes, espessuras e encaixes |
+| Alvo impresso ou objeto conhecido | Conferir dimensões físicas e posição antes de usar |
+| Referências em múltiplas fotos | Registrar escalas locais e global e pontos comuns |
+| Sensor ou fotogrametria calibrada | Calibrar a geometria e validar com medidas independentes |
+
+A ausência de uma régua não impede a reconstrução visual. A presença de um instrumento também não garante, por si só, precisão de fabricação.
+
+### REA Capture Profiles
+
+O protocolo combina **10 classes de referência × 6 padrões de captura × 4 níveis de acesso × 4 portes de objeto × 4 finalidades = 3.840 perfis teóricos**. Essas combinações servem para orientar a aquisição, e não representam frequências reais ou 3.840 cenários necessariamente realizáveis. O agente seleciona a rota adequada e avalia cobertura, qualidade, escala e observabilidade. Probabilidades numéricas de sucesso exigem casos comparáveis efetivamente testados.
+
+Veja o [guia de captura](docs/photography-guide.md), a [matriz de perfis e avaliação](docs/capture-profiles.md) e [confiança e escala](docs/confidence-system.md).
 
 ## Comece pelo prompt
 
@@ -159,6 +179,7 @@ O [manifesto de exemplo](examples/nimbo-110/project.json) registra essa estrutur
 
 - [Metodologia e arquitetura](docs/methodology.md)
 - [Guia de captura](docs/photography-guide.md)
+- [Perfis de captura e avaliação de viabilidade](docs/capture-profiles.md)
 - [Confiança e escala](docs/confidence-system.md)
 - [Roadmap](docs/roadmap.md)
 - [Estudo de caso Nimbo 110](examples/nimbo-110/README.md)
