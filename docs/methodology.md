@@ -12,7 +12,7 @@ REA-3D trata cada reconstrução como uma hipótese verificável, ligada a evid�
 | Validation | referências e modelo | relatório de diferenças |
 | Export | modelo validado para finalidade | artefatos |
 
-A v0.2.1 implementa inventário, hierarquia e controles de metadados via CLI, além da inspeção de imagens, máscaras candidatas e comparação entre vistas do [REA Vision](vision.md). Os demais motores são contratos conceituais; não há promessa de reconstrução automática.
+A v0.2.2 implementa inventário, hierarquia e controles de metadados via CLI, além da inspeção de imagens, máscaras candidatas, comparação entre vistas e revisão interativa do [REA Vision](vision.md). Os demais motores são contratos conceituais; não há promessa de reconstrução automática.
 
 Fluxo sugerido: quando fotos têm sobreposição e textura, testar SfM/MVS; se a peça é lisa, reflexiva, desmontada em poses incompatíveis ou tem poucos ângulos, preferir modelagem paramétrica orientada por referências. Uma malha fotogramétrica pode orientar CAD sem representar diretamente tolerâncias ou encaixes.
 

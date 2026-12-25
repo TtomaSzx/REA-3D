@@ -217,10 +217,20 @@ def main(argv=None):
     match.add_argument("--detector", choices=("sift", "orb"), default="sift")
     match.add_argument("--max-side", type=int, default=1024)
     match.add_argument("--window", type=int, help="compare only the next N unique images")
+    review = vision_sub.add_parser("review", help="create a private offline HTML with photo previews")
+    review.add_argument("input", type=Path, help="original image directory")
+    review.add_argument("--report", type=Path, required=True)
+    review.add_argument("--compare", type=Path, help="second detector report")
+    review.add_argument("--output", type=Path, required=True)
     args = parser.parse_args(argv)
     try:
         if args.command == "vision":
             try:
+                if args.vision_command == "review":
+                    from rea3d.review import build_review
+                    build_review(args.input, args.report, args.output, args.compare)
+                    print(f"Private HTML with embedded photos: {args.output}")
+                    return 0
                 if args.vision_command == "match":
                     from rea3d.matching import match_directory
                     report = match_directory(args.input, args.output, args.detector,

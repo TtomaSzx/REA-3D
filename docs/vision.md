@@ -1,4 +1,4 @@
-# REA Vision — v0.2.1
+# REA Vision — v0.2.2
 
 Primeira implementação computacional do REA-3D. Este módulo trabalha localmente sobre arquivos de imagem, sem enviar fotografias para serviços externos. Não produz malhas, nuvens de pontos, poses, medidas reais ou probabilidades de sucesso.
 
@@ -70,7 +70,7 @@ python -m unittest discover -s tests -v
 
 As imagens da demonstração são geradas deterministicamente (retângulo nítido e versão suavizada), não fotos de objetos reais. Os testes verificam operações e casos negativos; não constituem benchmark de acurácia em fotografias de campo.
 
-## Comparação de vistas na v0.2.1
+## Comparação de vistas
 
 Para encontrar fotos que podem mostrar uma mesma região, instale o extra atualizado e execute um dos detectores. Cada execução usa uma pasta de saída nova.
 
@@ -104,3 +104,30 @@ rea3d vision match captures/pair-demo --output artifacts/pair-demo
 ```
 
 O gerador cria uma textura A, uma transformação em perspectiva B e uma textura independente C. O resultado esperado é um par candidato A–B e C isolada. Contagens exatas podem variar entre versões. Este exemplo verifica a operação em condições controladas. A avaliação com capturas independentes de objetos físicos permanece pendente.
+
+## Revisão visual offline
+
+O comando `vision review` lê o relatório de `vision match` e a pasta original das fotos. Aceita o formato de relatório 1.0 gerado desde a v0.2.1. Funciona sem servidor e sem acesso à rede depois de gerar o HTML.
+
+```sh
+python examples/vision-synthetic/matching.py captures/review-demo
+rea3d vision match captures/review-demo --detector sift --output artifacts/review-sift
+rea3d vision match captures/review-demo --detector orb --output artifacts/review-orb
+rea3d vision review captures/review-demo --report artifacts/review-sift/match-report.json --compare artifacts/review-orb/match-report.json --output artifacts/review.html
+```
+
+Abra `artifacts/review.html` no navegador. Para um único detector, omita `--compare` e o segundo caminho. Os relatórios precisam identificar os mesmos arquivos válidos pelos mesmos IDs, caminhos, hashes e tamanhos de análise. Use a mesma pasta e o mesmo `--max-side`. A comparação preserva a seleção do par quando este existe em ambos os relatórios. Um aviso informa se o par mudou. Duplicatas e imagens com erro ficam fora do mapa.
+
+### Como revisar
+
+1. Selecione um par. O mapa mostra as ligações candidatas do detector ativo. Os nós laranja representam fotos sem ligação candidata. Ao usar `--window`, considere que alguns pares ficaram sem avaliação.
+2. Alterne linhas e pontos, amplie a vista e role o painel. O limite controla a amostra exibida. O seletor de ponto percorre a lista inteira de correspondências fornecida pelo RANSAC. Toque em uma extremidade visível para selecioná-la.
+3. Ative **Áreas sem pontos** para ver as células de uma grade 4 × 4 sem correspondências em cada imagem. O cálculo considera todos os pontos candidatos do par, mesmo com o limite reduzido. Uma área lisa, o fundo ou uma região ocluída podem explicar células vazias. A grade não mede cobertura 3D.
+4. Marque pontos suspeitos e registre o parecer sobre o par. Se os pontos acompanham uma estampa atrás da peça, escolha **Fundo predominante**. Se faltam detalhes comuns, tente uma vista intermediária com iluminação uniforme.
+5. Exporte o parecer antes de fechar ou recarregar. O navegador guarda as marcações em memória durante a sessão. A exportação é separada das evidências e não recalcula o grafo.
+
+### Formato e privacidade
+
+O arquivo `rea-review.json` contém `review_version`, `index_base` e `reviews`. Cada registro inclui o detector, o SHA-256 dos bytes do relatório, os dois IDs de imagem, o parecer (`pending`, `object`, `background` ou `recapture`) e `suspects`. Os índices de `suspects` começam em zero e apontam para `inlier_xyxy` do par original. O ponto 1 na tela corresponde ao índice 0. Pares pendentes sem marcação ficam fora da exportação. A versão atual não reimporta pareceres.
+
+**O HTML contém prévias JPEG incorporadas e nomes dos arquivos.** Mantenha-o em uma pasta privada, fora da pasta de fotos. A CLI confere SHA-256 e resolução contra o relatório e recusa fotos alteradas, referências externas à pasta e arquivos de saída existentes. As imagens são reprocessadas na orientação e resolução usadas na análise. O tamanho e o consumo de memória crescem com a quantidade de imagens e pontos. Para lotes grandes, divida as capturas em grupos antes de executar o casamento de imagens. O relatório de revisão JSON não inclui fotos.

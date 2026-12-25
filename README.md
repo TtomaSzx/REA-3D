@@ -2,9 +2,9 @@
 
 **[Instalar](#instalar) · [Atualizar](#atualizar) · [Testar sem fotos](#testar-sem-fotos) · [Usar suas fotos](#usar-suas-fotos) · [Histórico de versões](CHANGELOG.md)**
 
-O **REA-3D** (Reverse Engineering Architecture 3D) ajuda a documentar objetos físicos e comparar fotografias para projetos de engenharia reversa. A **v0.2.1** organiza evidências, valida manifestos e encontra pontos em comum entre imagens. A reconstrução automática de malhas 3D ainda está no [roadmap](docs/roadmap.md).
+O **REA-3D** (Reverse Engineering Architecture 3D) ajuda a documentar objetos físicos e comparar fotografias para projetos de engenharia reversa. A **v0.2.2** organiza evidências, valida manifestos e permite revisar os pontos em comum entre imagens em um HTML interativo local. A reconstrução automática de malhas 3D ainda está no [roadmap](docs/roadmap.md).
 
-Quer usar apenas as instruções em um chat de IA? Abra o [Master Prompt v1.4](prompts/REA-3D-MASTER.md) e siga o [guia de uso do prompt](#use-o-prompt-em-um-agente-externo). Essa opção dispensa a instalação local.
+Quer usar apenas as instruções em um chat de IA? Abra o [Master Prompt v1.5](prompts/REA-3D-MASTER.md) e siga o [guia de uso do prompt](#use-o-prompt-em-um-agente-externo). Essa opção dispensa a instalação local.
 
 ## Instalar
 
@@ -75,6 +75,8 @@ git log -1 --oneline
 rea3d validate examples/nimbo-110/project.json
 ```
 
+**Atualizando da v0.2.1?** Reaproveite o arquivo `match-report.json` com a pasta original de fotos. Confira o novo comando com `rea3d vision review --help`.
+
 Se você já tem um manifesto, rode também `rea3d validate caminho/do/projeto/project.json` com o caminho real. A atualização do código não migra seus projetos nem recalcula relatórios antigos.
 
 **Instalou por ZIP?** Extraia a nova versão em outra pasta e siga [Instalar](#instalar) a partir da criação do ambiente virtual. Mantenha a cópia anterior até conferir seus projetos. Para receber futuras atualizações com Git, faça a clonagem uma vez.
@@ -87,9 +89,10 @@ Com Vision instalado, rode na raiz do repositório. A demonstração cria duas v
 python examples/vision-synthetic/matching.py captures/demo-01
 rea3d vision scan captures/demo-01 --output artifacts/scan-demo-01
 rea3d vision match captures/demo-01 --output artifacts/match-demo-01
+rea3d vision review captures/demo-01 --report artifacts/match-demo-01/match-report.json --output artifacts/match-demo-01/review.html
 ```
 
-O resultado esperado é **3 imagens processadas, 3 pares comparados e 1 ligação candidata**. Confira as métricas em `artifacts/scan-demo-01/vision-report.json` e o grafo em `artifacts/match-demo-01/match-report.json`. Ao repetir, troque `01` por `02` nos caminhos de entrada e saída para preservar a execução anterior.
+Abra **`artifacts/match-demo-01/review.html`** no navegador para inspecionar as linhas entre as imagens. O resultado esperado é **3 imagens processadas, 3 pares comparados e 1 ligação candidata**. Confira as métricas em `artifacts/scan-demo-01/vision-report.json` e o grafo em `artifacts/match-demo-01/match-report.json`. Ao repetir, troque `01` por `02` nos caminhos de entrada e saída para preservar a execução anterior.
 
 ## Usar suas fotos
 
@@ -98,7 +101,10 @@ Crie `captures/meu-objeto/` e coloque as fotografias da mesma peça nessa pasta.
 ```sh
 rea3d vision scan captures/meu-objeto --output artifacts/scan-01
 rea3d vision match captures/meu-objeto --output artifacts/match-01 --detector sift
+rea3d vision review captures/meu-objeto --report artifacts/match-01/match-report.json --output artifacts/match-01/review.html
 ```
+
+Abra `artifacts/match-01/review.html` no navegador. Use o mapa para selecionar vistas e confira as linhas sobre a peça. Exporte o parecer antes de fechar. **O HTML inclui prévias das fotos** e deve permanecer privado. Veja [como comparar SIFT e ORB](docs/vision.md#revisão-visual-offline).
 
 | Onde olhar | O que conferir |
 | --- | --- |
@@ -138,7 +144,7 @@ Execute `init` uma vez. Edite `project.json` com os dados revisados e repita `va
 4. Peça a análise das evidências e a seleção do método adequado.
 5. Solicite um inventário de evidências, hipóteses e um manifesto JSON; revise os dados e forneça novas referências. Se o agente tiver ferramentas 3D, peça a reconstrução como etapa separada.
 
-**O REA-3D v0.2.1 não gera modelos 3D nem exporta malhas.** Um agente externo com ferramentas pode executar as etapas disponíveis; um chat sem ferramentas deve limitar suas afirmações à análise que realmente consegue realizar. Nenhum dos dois deve declarar uma reconstrução ou teste que não executou.
+**O REA-3D v0.2.2 não gera modelos 3D nem exporta malhas.** Um agente externo com ferramentas pode executar as etapas disponíveis; um chat sem ferramentas deve limitar suas afirmações à análise que realmente consegue realizar. Nenhum dos dois deve declarar uma reconstrução ou teste que não executou.
 
 ![Fluxo conceitual REA-3D: fotografias, reconstrução, malha 3D e modelo de engenharia reversa](docs/images/rea3d-overview.webp)
 
@@ -187,9 +193,9 @@ Esta camada reúne imagens, vídeos, manuais, desenhos, especificações e medi�
 
 ### 2. REA Vision — análise computacional
 
-Transforma fotografias em informações úteis à reconstrução. A v0.2.1 calcula métricas de luminosidade e nitidez, metadados ópticos, hashes, orientação EXIF e máscaras candidatas por fundo uniforme ou canal alfa. O comando `vision match` compara características locais com OpenCV e filtra os pares por consistência geométrica usando RANSAC. Correção de distorção e segmentação semântica permanecem planejadas.
+Transforma fotografias em informações úteis à reconstrução. A v0.2.2 calcula métricas de luminosidade e nitidez, metadados ópticos, hashes, orientação EXIF e máscaras candidatas por fundo uniforme ou canal alfa. O comando `vision match` compara características locais com OpenCV e filtra os pares por consistência geométrica usando RANSAC. Correção de distorção e segmentação semântica permanecem planejadas.
 
-**Saídas atuais:** relatório JSON de imagens e máscaras PNG candidatas, quando solicitadas. Veja [REA Vision](docs/vision.md). A comparação produz um grafo de ligações candidatas e coordenadas correspondentes. A estimação de poses permanece planejada.
+**Saídas atuais:** relatório JSON de imagens e máscaras PNG candidatas, quando solicitadas. Veja [REA Vision](docs/vision.md). A comparação produz um grafo de ligações candidatas e coordenadas correspondentes. O comando `vision review` gera um HTML local para revisar os pares e exportar um parecer em JSON. A estimação de poses permanece planejada.
 
 ### 3. REA Research — investigação técnica
 
@@ -238,7 +244,7 @@ Converte o resultado efetivamente produzido para o formato adequado à aplicaç�
 | STL | Prototipagem quando a malha e a escala forem verificadas |
 | JSON | Parâmetros, evidências e relações de montagem |
 
-A v0.1 gera manifestos JSON. Os demais formatos são objetivos de desenvolvimento.
+A v0.2.2 gera manifestos e relatórios JSON, máscaras PNG e HTML para revisão de fotos. A exportação de geometria 3D permanece planejada.
 
 </details>
 
@@ -256,7 +262,7 @@ A metodologia classifica as características do objeto para evitar que estimativ
 
 ### Captura com e sem referência dimensional
 
-O REA-3D adapta a reconstrução aos recursos que cada usuário tem no momento. O **Master Prompt v1.4** inclui captura com régua, trena, paquímetro, medidas escritas, referências padronizadas, alvos calibrados, sensores e combinações de escalas.
+O REA-3D adapta a reconstrução aos recursos que cada usuário tem no momento. O **Master Prompt v1.5** inclui captura com régua, trena, paquímetro, medidas escritas, referências padronizadas, alvos calibrados, sensores e combinações de escalas.
 
 | Situação | Estratégia |
 | --- | --- |
@@ -303,6 +309,16 @@ Para contribuir ou verificar uma atualização completa, execute a suíte na rai
 python -m pip install -e ".[test,vision]"
 python -m unittest discover -s tests -v
 ```
+
+O [teste de navegador](tests/browser_review.py) verifica os controles, o alinhamento e a exportação em duas larguras de tela. Para executá-lo localmente, instale o Playwright no ambiente de desenvolvimento.
+
+```sh
+python -m pip install "playwright>=1.45,<2"
+python -m playwright install chromium
+python tests/browser_review.py -v
+```
+
+Se já tiver Chrome ou Chromium instalado, defina a variável de ambiente `REA_CHROME` com o caminho do executável e pule o download do navegador.
 
 ## Licença
 

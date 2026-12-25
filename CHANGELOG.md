@@ -2,6 +2,12 @@
 
 Use o [guia de atualização](README.md#atualizar) para acompanhar a branch `main`. As versões abaixo identificam o código do pacote. Os links apontam para os commits correspondentes. O Master Prompt tem versionamento próprio.
 
+## 0.2.2
+
+- `rea3d vision review` cria um HTML offline com fotos lado a lado, pontos, zoom, grade, grafo e comparação de SIFT e ORB. Os pareceres podem ser exportados em JSON.
+- **Ao atualizar da 0.2.1**, siga [Atualizar](README.md#atualizar). Reutilize relatórios de correspondências 1.0 com as fotos originais inalteradas. O comando incorpora prévias ao HTML. Mantenha o arquivo privado.
+- O Master Prompt v1.5 inclui revisão de pares e limites de interpretação. O contrato do manifesto continua inalterado.
+
 ## [0.2.1](https://github.com/TtomaSzx/REA-3D/commit/31d8e470ca2cab50fe92231d103c0238f0e8ace0)
 
 - `rea3d vision match` compara fotos com SIFT ou ORB, filtra pares com RANSAC e gera um grafo de ligações candidatas em `match-report.json`.

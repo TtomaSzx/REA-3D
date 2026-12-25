@@ -1,0 +1,119 @@
+"""Build a private, self-contained visual review of existing match reports."""
+import base64
+import hashlib
+from importlib.resources import files
+from io import BytesIO
+import json
+from pathlib import Path
+import re
+
+from PIL import Image
+
+from .vision import analyze_image, EXTENSIONS
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def load_report(path):
+    raw = Path(path).read_bytes()
+    data = json.loads(raw)
+    require(isinstance(data, dict) and data.get("pipeline") == "rea3d.vision.match"
+            and data.get("report_version") == "1.0", "expected match-report.json v1.0")
+    settings = data.get("settings")
+    require(isinstance(settings, dict) and settings.get("detector") in ("sift", "orb"),
+            "invalid detector")
+    size = settings.get("max_side")
+    require(type(size) is int and 64 <= size <= 2048, "invalid analysis resolution")
+    require(isinstance(data.get("images"), list) and isinstance(data.get("pairs"), list),
+            "invalid image or pair list")
+    images = {}
+    excluded = 0
+    ids = set()
+    for item in data["images"]:
+        require(isinstance(item, dict) and isinstance(item.get("id"), str)
+                and re.fullmatch(r"photo-[0-9]+", item["id"]) and item["id"] not in ids,
+                "invalid or repeated photo ID")
+        ids.add(item["id"])
+        if item.get("status") in ("duplicate", "error"):
+            excluded += 1
+            continue
+        require(item.get("status") == "ok" and isinstance(item.get("path"), str)
+                and isinstance(item.get("sha256"), str), "invalid photo record")
+        dims = item.get("analysis_size_px")
+        require(isinstance(dims, list) and len(dims) == 2
+                and all(type(n) is int and 0 < n <= size for n in dims), "invalid dimensions")
+        images[item["id"]] = [item["path"], item["sha256"], dims]
+    pairs = []
+    seen = set()
+    for pair in data["pairs"]:
+        require(isinstance(pair, dict), "invalid pair")
+        keys = pair.get("images")
+        require(isinstance(keys, list) and len(keys) == 2
+                and all(isinstance(k, str) and k in images for k in keys)
+                and keys[0] != keys[1] and frozenset(keys) not in seen, "invalid pair references")
+        seen.add(frozenset(keys))
+        status = pair.get("status")
+        require(status in ("candidate", "rejected", "error"), "invalid pair status")
+        entry = {"ids": keys, "status": status}
+        if status == "candidate":
+            points = pair.get("inlier_xyxy")
+            limits = images[keys[0]][2] + images[keys[1]][2]
+            require(pair.get("model") in ("homography", "fundamental")
+                    and isinstance(points, list) and points
+                    and type(pair.get("inliers")) is int and len(points) == pair["inliers"],
+                    "inconsistent match data")
+            for row in points:
+                require(isinstance(row, list) and len(row) == 4 and all(
+                    type(x) in (float, int) and 0 <= x < bound for x, bound in zip(row, limits)
+                ), "invalid match coordinates")
+            entry.update(points=points, model=pair["model"])
+        else:
+            entry["reason"] = str(pair.get("reason", ""))
+        pairs.append(entry)
+    require(pairs, "no evaluated pairs available for review")
+    run = {"detector": settings["detector"], "hash": hashlib.sha256(raw).hexdigest(),
+           "pairs": pairs, "excluded": excluded, "partial": bool(data.get("incomplete"))}
+    return images, size, run
+
+
+def build_review(source, report, output, compare=None):
+    root = Path(source).resolve()
+    output = Path(output)
+    require(root.is_dir(), "input must be the original photo directory")
+    require(output.suffix.lower() == ".html" and not output.resolve().is_relative_to(root),
+            "choose a new .html file outside the photo directory")
+    if output.exists():
+        raise FileExistsError("review file already exists")
+    images, size, primary = load_report(report)
+    runs = [primary]
+    if compare is not None:
+        other, other_size, secondary = load_report(compare)
+        require(images == other and size == other_size, "reports must use the same photos and resolution")
+        require(primary["detector"] != secondary["detector"], "choose different detectors")
+        runs.append(secondary)
+    photos = {}
+    for key, (name, digest, dims) in images.items():
+        path = (root / name).resolve()
+        require(not Path(name).is_absolute() and path.is_relative_to(root)
+                and path.suffix.lower() in EXTENSIONS and path.is_file(),
+                f"{key}: missing or unsafe photo path")
+        try:
+            details, _, rgb = analyze_image(path, "none", 35, size)
+        except (Image.DecompressionBombError, SyntaxError, TypeError, OverflowError,
+                IndexError, KeyError) as exc:
+            raise ValueError(f"{key}: could not read photo") from exc
+        require(details["sha256"] == digest and details["analysis_size_px"] == dims,
+                f"{key}: image changed, run vision match again")
+        buf = BytesIO()
+        Image.fromarray(rgb).save(buf, format="JPEG", quality=90)
+        photos[key] = {"name": path.name, "size": dims,
+                       "src": "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()}
+    payload = json.dumps({"photos": photos, "runs": runs}, allow_nan=False,
+                         separators=(",", ":")).replace("<", r"\u003c")
+    template = files("rea3d").joinpath("review.html").read_text(encoding="utf-8")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with output.open("x", encoding="utf-8") as handle:
+        handle.write(template.replace("__REVIEW_DATA__", payload))

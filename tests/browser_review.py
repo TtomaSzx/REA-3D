@@ -1,0 +1,89 @@
+"""End-to-end test for the installed CLI. Run separately with Playwright."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+from playwright.sync_api import sync_playwright
+
+
+class BrowserReview(unittest.TestCase):
+    def test_private_review(self):
+        with tempfile.TemporaryDirectory() as folder, sync_playwright() as playwright:
+            root = Path(folder)
+            photos = root / "photos"
+            subprocess.run([sys.executable, "examples/vision-synthetic/matching.py", photos], check=True)
+            for mode in ("sift", "orb"):
+                subprocess.run(["rea3d", "vision", "match", photos, "--detector", mode,
+                                "--output", root / mode], check=True)
+            first = root / "sift/match-report.json"
+            second = root / "orb/match-report.json"
+            report = json.loads(first.read_bytes())
+            html = root / "review.html"
+            subprocess.run(["rea3d", "vision", "review", photos, "--report", first,
+                            "--compare", second, "--output", html], check=True)
+            browser = playwright.chromium.launch(executable_path=os.environ.get("REA_CHROME"))
+            for width in (1280, 390):
+                with self.subTest(width=width):
+                    page = browser.new_page(viewport={"width": width, "height": 850}, offline=True)
+                    errors, requests = [], []
+                    page.on("pageerror", lambda e: errors.append(str(e)))
+                    page.on("request", lambda r: requests.append(r.url))
+                    page.goto(html.as_uri())
+                    page.wait_for_function("Object.values(views).every(img=>img.naturalWidth>0)")
+                    self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=innerWidth"))
+                    self.assertEqual(page.locator("#pairs button").count(), 3)
+                    self.assertIn("03", page.inner_text("#note"))
+                    page.check("#grid")
+                    self.assertTrue(page.is_visible("#gridInfo"))
+                    page.uncheck("#lines")
+                    page.uncheck("#markers")
+                    page.check("#markers")
+                    page.check("#lines")
+                    page.click("#plus")
+                    self.assertEqual(page.inner_text("#fit"), "150%")
+                    # Verify projection against known sample dimensions, across zoom levels.
+                    x, y, x2, y2 = report["pairs"][0]["inlier_xyxy"][0]
+                    for zoom in (1.5, 1):
+                        if zoom == 1:
+                            page.click("#fit")
+                        w, h, u, v = page.evaluate("""() => {
+                            const canvas=document.getElementById('scene');
+                            return [canvas.clientWidth,canvas.clientHeight,dots.at(-1).u,dots.at(-1).v]
+                        }""")
+                        scale = (w-14)/1280
+                        for actual, expected in zip(u+v, [(x+.5)*scale, (y+.5)*scale,
+                                                         (w+14)/2+(x2+.5)*scale, (y2+.5)*scale]):
+                            self.assertAlmostEqual(actual, expected, delta=1)
+                        self.assertAlmostEqual(h, 480*scale, delta=1)
+                    page.locator("#point").press("ArrowRight")
+                    page.click("#flag")
+                    page.select_option("#decision", "background")
+                    page.get_by_role("button", name="ORB", exact=True).click()
+                    self.assertEqual(page.input_value("#decision"), "pending")
+                    page.get_by_role("button", name="SIFT", exact=True).click()
+                    self.assertEqual(page.input_value("#decision"), "background")
+                    self.assertEqual(page.input_value("#point"), "1")
+                    self.assertEqual(page.inner_text("#flag"), "Remover marcação")
+                    page.select_option("#filter", "photo-0003")
+                    self.assertEqual(page.locator("#pairs button").count(), 2)
+                    self.assertFalse(page.is_visible("#inspection"))
+                    with page.expect_download() as download:
+                        page.click("#save")
+                    result = json.loads(download.value.path().read_text())
+                    self.assertEqual(result["reviews"], [{
+                        "detector": "sift", "report_sha256": hashlib.sha256(first.read_bytes()).hexdigest(),
+                        "images": ["photo-0001", "photo-0002"], "decision": "background", "suspects": [1]
+                    }])
+                    self.assertFalse(any(url.startswith("http") for url in requests))
+                    self.assertEqual(errors, [])
+                    page.close()
+            browser.close()
+
+
+if __name__ == "__main__":
+    unittest.main()
