@@ -1,5 +1,15 @@
 # Nimbo 110 — estudo de caso
 
-Exemplo da metodologia, sem fotos privadas e sem dados dimensionais inventados. A carcaça, a morsa, os segmentos do braço e a placa VESA são observações do estudo original. A instalação dos conectores foi uma hipótese de projeto, não confirmação de compatibilidade.
+Este exemplo registra a interpretação do estudo histórico de um suporte articulado. As fotografias originais são privadas e não estão distribuídas; o repositório não permite reexaminar diretamente aquelas imagens. Por isso a classificação pública dos componentes e das relações de montagem permanece `inferred`, não `observed`.
 
-O manifesto demonstra registros de evidências, componentes e dimensões desconhecidas. Não inclui a malha do modelo, medidas reais ou dados necessários à fabricação. A origem das observações é o relato histórico do estudo, não uma fotografia distribuída com o repositório.
+| Afirmação | Evidência pública no manifesto | Confiança |
+| --- | --- | --- |
+| Carcaça e morsa | e1 — relato textual do estudo | inferred |
+| Segmentos do braço | e2 — relato textual do estudo | inferred |
+| Placa VESA e articulação | e3 — relato textual do estudo | inferred |
+| Instalação USB-A/USB-C | e4 — proposta histórica de retrofit | hypothetical |
+| Largura real da base | Nenhuma referência dimensional verificável | unknown |
+
+Os IDs e1–e4 subdividem o relato histórico por assunto: não constituem quatro fontes independentes. A instalação dos conectores e o caminho dos cabos foram hipóteses de projeto; não confirmam encaixe, funcionamento ou compatibilidade.
+
+O [manifesto](project.json) demonstra registros de evidências, componentes e dimensões desconhecidas. É relativo, sem malha, medidas reais ou dados suficientes para fabricação.

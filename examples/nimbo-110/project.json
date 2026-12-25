@@ -6,7 +6,22 @@
     {
       "id": "e1",
       "kind": "other",
-      "source": "Registro textual histórico do estudo de caso: fotografias do usuário não distribuídas."
+      "source": "Relato textual histórico: base e morsa descritas a partir de fotos privadas não distribuídas."
+    },
+    {
+      "id": "e2",
+      "kind": "other",
+      "source": "Relato textual histórico: segmentos inferior e superior e suas relações de montagem."
+    },
+    {
+      "id": "e3",
+      "kind": "other",
+      "source": "Relato textual histórico: placa VESA externa e articulação do suporte do monitor."
+    },
+    {
+      "id": "e4",
+      "kind": "other",
+      "source": "Proposta histórica de retrofit USB-A/USB-C; conectores não presentes na base fotografada, compatibilidade não confirmada."
     }
   ],
   "components": [
@@ -33,7 +48,7 @@
       "name": "Braço inferior",
       "confidence": "inferred",
       "evidence_ids": [
-        "e1"
+        "e2"
       ],
       "parent_id": "body"
     },
@@ -42,7 +57,7 @@
       "name": "Braço superior",
       "confidence": "inferred",
       "evidence_ids": [
-        "e1"
+        "e2"
       ],
       "parent_id": "lower"
     },
@@ -51,7 +66,7 @@
       "name": "Placa VESA articulada",
       "confidence": "inferred",
       "evidence_ids": [
-        "e1"
+        "e3"
       ],
       "parent_id": "upper"
     },
@@ -60,7 +75,7 @@
       "name": "Conectores USB de retrofit",
       "confidence": "hypothetical",
       "evidence_ids": [
-        "e1"
+        "e4"
       ],
       "parent_id": "body"
     }

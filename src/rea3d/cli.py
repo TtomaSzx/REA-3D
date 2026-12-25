@@ -1,24 +1,47 @@
 """CLI for authoring and checking reconstruction manifests."""
 import argparse
 import json
+from fractions import Fraction
 from pathlib import Path
 
 CONFIDENCE = {"observed", "documented", "inferred", "hypothetical", "unknown"}
 KINDS = {"photo", "video", "manual", "drawing", "measurement", "cad", "other"}
+CATEGORIES = ("evidence", "components", "dimensions")
 
-def validate(data):
-    errors = []
+
+def nonblank(value):
+    return isinstance(value, str) and bool(value.strip())
+
+
+def positive_number(value):
+    return type(value) in (int, float) and 0 < value < float("inf")
+
+
+def enum(value, allowed):
+    return isinstance(value, str) and value in allowed
+
+
+def structure_errors(data):
+    """Mirror the JSON Schema for JSON values; no reference lookups here."""
     if not isinstance(data, dict):
         return ["manifest must be an object"]
+    errors = []
+
+    def require_text(obj, field, loc):
+        if not nonblank(obj.get(field)):
+            errors.append(f"{loc}.{field}: nonblank string required")
+
+    def require_positive(obj, field, loc):
+        if not positive_number(obj.get(field)):
+            errors.append(f"{loc}.{field}: positive finite number required")
+
     if data.get("schema_version") != "1.0":
         errors.append("schema_version must be 1.0")
-    if not isinstance(data.get("name"), str) or not data["name"].strip():
-        errors.append("name is required")
+    require_text(data, "name", "manifest")
     scale = data.get("scale")
-    if scale not in ("relative", "calibrated"):
+    if not enum(scale, ("relative", "calibrated")):
         errors.append("scale must be relative or calibrated")
-    refs = {}
-    for category in ("evidence", "components", "dimensions"):
+    for category in CATEGORIES:
         entries = data.get(category)
         if not isinstance(entries, list):
             errors.append(f"{category} must be an array")
@@ -28,58 +51,149 @@ def validate(data):
             if not isinstance(item, dict):
                 errors.append(f"{loc} must be an object")
                 continue
-            key = item.get("id")
-            if not isinstance(key, str) or not key.strip() or key in refs:
-                errors.append(f"{loc}: missing or duplicate id")
+            require_text(item, "id", loc)
+            if category == "evidence":
+                if not enum(item.get("kind"), KINDS):
+                    errors.append(f"{loc}.kind: invalid evidence kind")
+                require_text(item, "source", loc)
+                continue
+            require_text(item, "name", loc)
+            confidence = item.get("confidence")
+            if not enum(confidence, CONFIDENCE):
+                errors.append(f"{loc}.confidence: invalid confidence")
+            ids = item.get("evidence_ids")
+            if not isinstance(ids, list) or any(not nonblank(x) for x in ids):
+                errors.append(f"{loc}.evidence_ids: array of nonblank strings required")
+            elif confidence in ("observed", "documented") and not ids:
+                errors.append(f"{loc}: observed/documented item requires evidence")
+            if category == "components":
+                if item.get("parent_id") is not None and not nonblank(item["parent_id"]):
+                    errors.append(f"{loc}.parent_id: nonblank string or null required")
+                continue
+            val, unit = item.get("value"), item.get("unit")
+            if "value" not in item or (val is not None and not positive_number(val)):
+                errors.append(f"{loc}.value: required; positive finite number or null")
+            if "unit" not in item or (unit is not None and not enum(unit, ("mm", "relative"))):
+                errors.append(f"{loc}.unit: required; mm, relative or null")
+            if confidence == "unknown" and val is not None:
+                errors.append(f"{loc}: unknown dimension requires null")
+            if val is not None and not enum(unit, ("mm", "relative")):
+                errors.append(f"{loc}: numeric value requires mm or relative unit")
+            if scale == "relative" and unit == "mm" and val is not None:
+                errors.append(f"{loc}: relative project cannot assert mm dimensions")
+    if scale == "relative" and "calibration" in data:
+        errors.append("relative project cannot declare calibration")
+    if scale == "calibrated":
+        cal = data.get("calibration")
+        if not isinstance(cal, dict):
+            errors.append("calibrated scale requires a calibration object")
+        else:
+            for field in ("scope", "dimension_id", "measurement_evidence_id", "method"):
+                require_text(cal, field, "calibration")
+            require_positive(cal, "uncertainty_mm", "calibration")
+            verification = cal.get("verification")
+            if not isinstance(verification, dict):
+                errors.append("calibration.verification: object required")
+            else:
+                for field in ("evidence_id", "method", "reviewer"):
+                    require_text(verification, field, "calibration.verification")
+                for field in ("value_mm", "uncertainty_mm", "max_deviation_mm"):
+                    require_positive(verification, field, "calibration.verification")
+    return errors
+
+
+def validate(data):
+    errors = structure_errors(data)
+    if errors:
+        return errors  # Semantic rules only operate on well-typed data.
+    refs = {}
+    for category in CATEGORIES:
+        for item in data[category]:
+            key = item["id"]
+            if key in refs:
+                errors.append(f"{key}: duplicate id")
             else:
                 refs[key] = (category, item)
-            if category == "evidence":
-                if item.get("kind") not in KINDS or not isinstance(item.get("source"), str) or not item["source"].strip():
-                    errors.append(f"{loc}: valid kind and source required")
-            else:
-                if not isinstance(item.get("name"), str) or not item["name"].strip():
-                    errors.append(f"{loc}: name required")
-                if item.get("confidence") not in CONFIDENCE:
-                    errors.append(f"{loc}: invalid confidence")
-                if not isinstance(item.get("evidence_ids"), list):
-                    errors.append(f"{loc}: evidence_ids must be an array")
-                if category == "dimensions":
-                    val = item.get("value")
-                    unit = item.get("unit")
-                    if val is not None and (type(val) not in (int, float) or not 0 < val < float("inf")):
-                        errors.append(f"{loc}: value must be positive and finite or null")
-                    if item.get("confidence") == "unknown" and val is not None:
-                        errors.append(f"{loc}: unknown dimension requires null")
-                    if val is not None and unit not in ("mm", "relative"):
-                        errors.append(f"{loc}: numeric value requires mm or relative unit")
-                    if scale == "relative" and unit == "mm" and val is not None:
-                        errors.append(f"{loc}: relative project cannot assert mm dimensions")
+    if errors:
+        return errors
+
+    def is_ref(key, category):
+        return key in refs and refs[key][0] == category
+
+    parents = {}
     for key, (category, item) in refs.items():
         if category == "evidence":
             continue
-        ids = item.get("evidence_ids")
-        if not isinstance(ids, list):
-            continue
-        if any(not isinstance(i, str) or i not in refs or refs[i][0] != "evidence" for i in ids):
+        if any(not is_ref(i, "evidence") for i in item["evidence_ids"]):
             errors.append(f"{key}: invalid evidence reference")
-        if item.get("confidence") in ("observed", "documented") and not ids:
-            errors.append(f"{key}: observed/documented item requires evidence")
         if category == "components" and item.get("parent_id") is not None:
             parent = item["parent_id"]
-            if not isinstance(parent, str) or parent not in refs or refs[parent][0] != "components":
+            if not is_ref(parent, "components"):
                 errors.append(f"{key}: invalid parent")
             else:
-                seen = {key}
-                while isinstance(parent, str) and parent in refs and refs[parent][0] == "components":
-                    if parent in seen:
-                        errors.append(f"{key}: assembly cycle")
-                        break
-                    seen.add(parent)
-                    parent = refs[parent][1].get("parent_id")
-    if scale == "calibrated":
-        if not any(c == "evidence" and e.get("kind") == "measurement" for c, e in refs.values()):
-            errors.append("calibrated scale requires measurement evidence")
+                parents[key] = parent
+
+    # Each component is traversed at most once, including long assemblies.
+    done = set()
+    for key in parents:
+        path = set()
+        node = key
+        while node in parents and node not in done:
+            if node in path:
+                errors.append(f"{node}: assembly cycle")
+                break
+            path.add(node)
+            node = parents[node]
+        done.update(path)
+
+    if data["scale"] == "calibrated":
+        cal = data["calibration"]
+        check = cal["verification"]
+        dim_id = cal["dimension_id"]
+        primary = cal["measurement_evidence_id"]
+        control = check["evidence_id"]
+        for label, key in (("measurement", primary), ("verification", control)):
+            if not is_ref(key, "evidence") or refs[key][1]["kind"] != "measurement":
+                errors.append(f"calibration.{label}: measurement evidence reference required")
+        if primary == control:
+            errors.append("calibration: independent verification requires distinct evidence ids")
+        elif is_ref(primary, "evidence") and is_ref(control, "evidence"):
+            if refs[primary][1]["source"].strip() == refs[control][1]["source"].strip():
+                errors.append("calibration: verification must declare a distinct source")
+        if not is_ref(dim_id, "dimensions"):
+            errors.append("calibration.dimension_id: dimension reference required")
+        else:
+            dim = refs[dim_id][1]
+            if dim["unit"] != "mm" or dim["value"] is None or dim["confidence"] not in ("observed", "documented"):
+                errors.append("calibration: anchor must be a measured/documented numeric mm dimension")
+            else:
+                deviation = abs(Fraction(str(dim["value"])) - Fraction(str(check["value_mm"])))
+                if deviation > Fraction(str(check["max_deviation_mm"])):
+                    errors.append("calibration: verification exceeds declared maximum deviation")
+            if primary not in dim["evidence_ids"] or control not in dim["evidence_ids"]:
+                errors.append("calibration: anchor dimension must reference both measurements")
     return errors
+
+
+def reject_constant(value):
+    raise ValueError(f"non-finite JSON number: {value}")
+
+
+def finite_float(value):
+    result = float(value)
+    if not -float("inf") < result < float("inf"):
+        raise ValueError("non-finite JSON number")
+    return result
+
+
+def unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON key: {key}")
+        result[key] = value
+    return result
+
 
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="rea3d")
@@ -102,26 +216,31 @@ def main(argv=None):
                 out.write("\n")
             print(path)
             return 0
-        data = json.loads(args.manifest.read_text(encoding="utf-8"))
+        data = json.loads(args.manifest.read_text(encoding="utf-8"),
+                          parse_constant=reject_constant, parse_float=finite_float,
+                          object_pairs_hook=unique_object)
         errors = validate(data)
         if errors:
             for error in errors:
                 print(f"ERROR: {error}")
             return 1
         if args.command == "validate":
-            print("Manifest valid (structural checks only).")
+            print("Manifest valid (structural and semantic checks; no physical verification).")
         else:
             print(f"{data['name']} | scale: {data['scale']}")
-            for category in ("evidence", "components", "dimensions"):
+            if data["scale"] == "calibrated":
+                print(f"Declared calibration scope: {data['calibration']['scope']}")
+            for category in CATEGORIES:
                 print(f"{category}: {len(data[category])}")
                 if category != "evidence":
                     for confidence in sorted(CONFIDENCE):
                         print(f"  {confidence}: {sum(x['confidence'] == confidence for x in data[category])}")
             print("This report does not establish geometric or manufacturing accuracy.")
         return 0
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, RecursionError) as exc:
         print(f"ERROR: {exc}")
         return 1
+
 
 if __name__ == "__main__":
     raise SystemExit(main())

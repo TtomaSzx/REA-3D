@@ -8,9 +8,9 @@ O REA-3D organiza o processo de engenharia reversa desde a aquisição de fotogr
 
 *Visão conceitual do projeto: as fotografias alimentam a reconstrução; a geometria resultante é organizada e validada conforme a finalidade técnica do objeto.*
 
-## Estado do projeto — v0.1.0
+## Estado do projeto — v0.1.1
 
-A primeira versão entrega o protocolo REA-3D, um prompt reutilizável, documentação e uma CLI Python para registrar e validar projetos. **Os motores de visão computacional, fotogrametria, CAD, cinemática e renderização ainda são planejados.** Os diagramas representam a arquitetura de destino, não uma execução automática disponível hoje.
+A série v0.1 entrega o protocolo REA-3D, um prompt reutilizável, documentação e uma CLI Python para registrar e validar projetos. **Os motores de visão computacional, fotogrametria, CAD, cinemática e renderização ainda são planejados.** Os diagramas representam a arquitetura de destino, não uma execução automática disponível hoje.
 
 ## O que é a metodologia REA-3D?
 
@@ -121,7 +121,7 @@ A metodologia classifica as características do objeto para evitar que estimativ
 
 ### Captura com e sem referência dimensional
 
-O REA-3D adapta a reconstrução aos recursos que cada usuário tem no momento. O **Master Prompt v1.1** inclui captura com régua, trena, paquímetro, medidas escritas, referências padronizadas, alvos calibrados, sensores e combinações de escalas.
+O REA-3D adapta a reconstrução aos recursos que cada usuário tem no momento. O **Master Prompt v1.2** inclui captura com régua, trena, paquímetro, medidas escritas, referências padronizadas, alvos calibrados, sensores e combinações de escalas.
 
 | Situação | Estratégia |
 | --- | --- |
@@ -141,15 +141,15 @@ O protocolo combina **10 classes de referência × 6 padrões de captura × 4 n�
 
 Veja o [guia de captura](docs/photography-guide.md), a [matriz de perfis e avaliação](docs/capture-profiles.md) e [confiança e escala](docs/confidence-system.md).
 
-## Comece pelo prompt
+## Use o prompt em um agente externo
 
 1. Abra o [REA-3D Master Prompt](prompts/REA-3D-MASTER.md).
 2. Copie seu conteúdo para o chat ou agente de IA.
 3. Envie as fotografias e explique a finalidade da reconstrução.
 4. Peça a análise das evidências e a seleção do método adequado.
-5. Revise o modelo entregue, fornecendo novas referências ou correções quando possível.
+5. Solicite um inventário de evidências, hipóteses e um manifesto JSON; revise os dados e forneça novas referências. Se o agente tiver ferramentas 3D, peça a reconstrução como etapa separada.
 
-Um agente com ferramentas pode executar as etapas disponíveis; um chat sem ferramentas deve limitar suas afirmações à análise que realmente consegue realizar. Nenhum dos dois deve declarar uma reconstrução ou teste que não executou.
+**O REA-3D v0.1.1 não gera modelos 3D nem exporta malhas.** Um agente externo com ferramentas pode executar as etapas disponíveis; um chat sem ferramentas deve limitar suas afirmações à análise que realmente consegue realizar. Nenhum dos dois deve declarar uma reconstrução ou teste que não executou.
 
 ## Implementação inicial — CLI
 
@@ -167,13 +167,22 @@ rea3d validate examples/nimbo-110/project.json
 
 No Windows, use `.venv\Scripts\activate` para ativar o ambiente.
 
-O manifesto registra evidências, componentes, dimensões, nível de confiança e relações de montagem. A CLI verifica consistência básica e referências; não executa visão computacional ou comparação de superfícies.
+O manifesto registra evidências, componentes, dimensões, nível de confiança e relações de montagem. O JSON Schema define o contrato estrutural; a CLI verifica também IDs únicos, referências, ciclos e consistência da calibração declarada. Veja o [contrato de validação](docs/manifest-validation.md). A CLI não executa visão computacional ou comparação de superfícies.
+
+Exemplo mínimo de manifesto válido (sem escala absoluta):
+
+```json
+{"schema_version":"1.0","name":"Meu objeto","scale":"relative",
+ "evidence":[],"components":[],"dimensions":[]}
+```
+
+A validação desse exemplo comprova apenas consistência dos metadados; não demonstra que exista geometria reconstruída.
 
 ## Estudo de caso: Nimbo 110
 
 O primeiro estudo de caso surgiu da reconstrução de um suporte articulado para monitor. Ele demonstrou a necessidade de modelar a carcaça, a morsa, os braços, os encaixes e a placa de fixação como partes independentes, além de separar a hipótese de instalação de portas USB das características observadas.
 
-O [manifesto de exemplo](examples/nimbo-110/project.json) registra essa estrutura sem medidas inventadas. As fotografias privadas e a geometria experimental não são distribuídas neste repositório.
+O [manifesto de exemplo](examples/nimbo-110/project.json) registra essa interpretação histórica sem medidas inventadas, com componentes inferidos e retrofit hipotético. As fotografias privadas e a geometria experimental não são distribuídas neste repositório.
 
 ## Documentação
 
@@ -184,11 +193,13 @@ O [manifesto de exemplo](examples/nimbo-110/project.json) registra essa estrutur
 - [Roadmap](docs/roadmap.md)
 - [Estudo de caso Nimbo 110](examples/nimbo-110/README.md)
 - [Contrato de dados](schemas/project.schema.json)
+- [Regras de validação e calibração declarada](docs/manifest-validation.md)
 
 ## Testes
 
 ```sh
-PYTHONPATH=src python -m unittest discover -s tests -v
+python -m pip install -e ".[test]"
+python -m unittest discover -s tests -v
 ```
 
 A licença [MIT](LICENSE) aplica-se ao código e documentação original do projeto. Recursos de terceiros mantêm suas próprias licenças. Fotografias privadas e modelos de terceiros não estão incluídos.

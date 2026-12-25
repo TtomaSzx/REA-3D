@@ -16,7 +16,7 @@
     },
     "name": {
       "type": "string",
-      "minLength": 1
+      "pattern": "\\S"
     },
     "scale": {
       "enum": [
@@ -31,7 +31,7 @@
         "properties": {
           "id": {
             "type": "string",
-            "minLength": 1
+            "pattern": "\\S"
           },
           "kind": {
             "enum": [
@@ -46,7 +46,7 @@
           },
           "source": {
             "type": "string",
-            "minLength": 1
+            "pattern": "\\S"
           }
         },
         "required": [
@@ -63,11 +63,11 @@
         "properties": {
           "id": {
             "type": "string",
-            "minLength": 1
+            "pattern": "\\S"
           },
           "name": {
             "type": "string",
-            "minLength": 1
+            "pattern": "\\S"
           },
           "confidence": {
             "enum": [
@@ -81,13 +81,19 @@
           "evidence_ids": {
             "type": "array",
             "items": {
-              "type": "string"
+              "type": "string",
+              "pattern": "\\S"
             }
           },
           "parent_id": {
-            "type": [
-              "string",
-              "null"
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "\\S"
+              },
+              {
+                "type": "null"
+              }
             ]
           }
         },
@@ -96,6 +102,30 @@
           "name",
           "confidence",
           "evidence_ids"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "confidence": {
+                  "enum": [
+                    "observed",
+                    "documented"
+                  ]
+                }
+              },
+              "required": [
+                "confidence"
+              ]
+            },
+            "then": {
+              "properties": {
+                "evidence_ids": {
+                  "minItems": 1
+                }
+              }
+            }
+          }
         ]
       }
     },
@@ -106,11 +136,11 @@
         "properties": {
           "id": {
             "type": "string",
-            "minLength": 1
+            "pattern": "\\S"
           },
           "name": {
             "type": "string",
-            "minLength": 1
+            "pattern": "\\S"
           },
           "confidence": {
             "enum": [
@@ -124,7 +154,8 @@
           "evidence_ids": {
             "type": "array",
             "items": {
-              "type": "string"
+              "type": "string",
+              "pattern": "\\S"
             }
           },
           "value": {
@@ -149,8 +180,201 @@
           "evidence_ids",
           "value",
           "unit"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "confidence": {
+                  "enum": [
+                    "observed",
+                    "documented"
+                  ]
+                }
+              },
+              "required": [
+                "confidence"
+              ]
+            },
+            "then": {
+              "properties": {
+                "evidence_ids": {
+                  "minItems": 1
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "confidence": {
+                  "const": "unknown"
+                }
+              },
+              "required": [
+                "confidence"
+              ]
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "type": "null"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "value": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "value"
+              ]
+            },
+            "then": {
+              "properties": {
+                "unit": {
+                  "enum": [
+                    "mm",
+                    "relative"
+                  ]
+                }
+              }
+            }
+          }
         ]
       }
+    },
+    "calibration": {
+      "type": "object",
+      "properties": {
+        "scope": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "dimension_id": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "measurement_evidence_id": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "method": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "uncertainty_mm": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "verification": {
+          "type": "object",
+          "properties": {
+            "evidence_id": {
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "method": {
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "reviewer": {
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "value_mm": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "uncertainty_mm": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "max_deviation_mm": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          },
+          "required": [
+            "evidence_id",
+            "method",
+            "reviewer",
+            "value_mm",
+            "uncertainty_mm",
+            "max_deviation_mm"
+          ]
+        }
+      },
+      "required": [
+        "scope",
+        "dimension_id",
+        "measurement_evidence_id",
+        "method",
+        "uncertainty_mm",
+        "verification"
+      ]
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "scale": {
+            "const": "calibrated"
+          }
+        },
+        "required": [
+          "scale"
+        ]
+      },
+      "then": {
+        "required": [
+          "calibration"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "scale": {
+            "const": "relative"
+          }
+        },
+        "required": [
+          "scale"
+        ]
+      },
+      "then": {
+        "not": {
+          "required": [
+            "calibration"
+          ]
+        },
+        "properties": {
+          "dimensions": {
+            "items": {
+              "not": {
+                "properties": {
+                  "unit": {
+                    "const": "mm"
+                  },
+                  "value": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "unit",
+                  "value"
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
 }
