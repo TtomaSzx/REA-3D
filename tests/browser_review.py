@@ -12,6 +12,41 @@ from playwright.sync_api import sync_playwright
 
 
 class BrowserReview(unittest.TestCase):
+    def test_photo_specific_confirmation(self):
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as folder, sync_playwright() as playwright:
+            root = Path(folder)
+            photos = root / "photos"
+            photos.mkdir()
+            for i in range(2):
+                photo = Image.new("RGB", (270, 170), "white")
+                photo.paste("black", (60+i, 20, 210, 155))
+                photo.save(photos / f"{i}.png")
+            out = root / "plan"
+            subprocess.run(["rea3d", "vision", "adapt", photos, "--request", "mão ao fundo",
+                            "--output", out], check=True)
+            browser = playwright.chromium.launch(executable_path=os.environ.get("REA_CHROME"))
+            for width in (390, 1280):
+                with self.subTest(width=width):
+                    page = browser.new_page(viewport={"width": width, "height": 850}, offline=True)
+                    page.goto((out / "regions.html").as_uri())
+                    page.wait_for_function("overlay?.naturalWidth>0 && image.naturalWidth>0")
+                    self.assertFalse(page.is_checked("#use"))
+                    self.assertGreater(page.evaluate("ctx.getImageData(80,80,1,1).data[2]"), 60)
+                    page.uncheck("#preview")
+                    self.assertLess(page.evaluate("ctx.getImageData(80,80,1,1).data[2]"), 10)
+                    page.check("#use")
+                    page.click("#next")
+                    self.assertFalse(page.is_checked("#use"))
+                    page.click("#prev")
+                    self.assertTrue(page.is_checked("#use"))
+                    with page.expect_download() as download:
+                        page.click("#save")
+                    data = json.loads(download.value.path().read_text())
+                    self.assertEqual([item["allow_auto"] for item in data["images"].values()], [True, False])
+                    page.close()
+            browser.close()
+
     def test_target_editor(self):
         with tempfile.TemporaryDirectory() as folder, sync_playwright() as playwright:
             root = Path(folder)
@@ -58,7 +93,8 @@ class BrowserReview(unittest.TestCase):
                         self.assertAlmostEqual(value, expected, delta=.01)
                     self.assertEqual(len(first["exclude"]), 1)
                     self.assertAlmostEqual(first["exclude"][0][0], .5, delta=.01)
-                    self.assertTrue(data["manual_only"])
+                    self.assertEqual(data["version"], 2)
+                    self.assertFalse(any(item["allow_auto"] for item in data["images"].values()))
                     self.assertFalse(any(url.startswith("http") for url in requests))
                     self.assertEqual(errors, [])
                     subprocess.run(["rea3d", "vision", "match", photos, "--regions", regions,

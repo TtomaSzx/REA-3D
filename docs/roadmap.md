@@ -6,6 +6,7 @@
 - v0.2.1 — SIFT, ORB, RANSAC, comparação de vistas e grafo de ligações candidatas.
 - v0.2.2 — revisão visual offline das correspondências e exportação de pareceres.
 - v0.2.3 — triagem do pedido em português, editor offline de regiões, ajuste local de contraste e comparação por grupos.
+- v0.2.4 — análise por foto, variações suaves de iluminação, propostas por GrabCut e revisão de máscaras no editor.
 - v0.2.x — segmentação semântica e avaliação com dados anotados, incluindo oclusões e diversidade de ambientes.
 - v0.3: integração experimental SfM/MVS e exportação de nuvem de pontos.
 - v0.4: reconstrução de mesh e abordagem CAD híbrida.

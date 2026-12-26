@@ -2,6 +2,12 @@
 
 Use o [guia de atualização](README.md#atualizar) para acompanhar a branch `main`. As versões abaixo identificam o código do pacote. Os links apontam para os commits correspondentes. O Master Prompt tem versionamento próprio.
 
+## 0.2.4
+
+- `vision adapt` classifica cada vista, tenta compensar gradientes de fundo e pode propor recortes por GrabCut. O editor exibe a área sugerida e permite ativá-la, recusá-la ou substituí-la por foto. Propostas por GrabCut começam desativadas.
+- **Ao atualizar da 0.2.3**, siga [Atualizar](README.md#atualizar). `vision match --regions` lê regiões antigas (v1) e novas (v2). A versão antiga do programa não lê o formato v2. Refaça a triagem em outra pasta para usar o novo editor. Preserve os ajustes manuais anteriores. O manifesto permanece compatível.
+- O Master Prompt v1.7 distingue o apoio externo de um componente do objeto e orienta a conferência de lotes heterogêneos.
+
 ## 0.2.3
 
 - `vision adapt` aceita texto, fotos ou ambos. O editor privado permite marcar a peça, excluir interferências e separar poses. `vision match --regions` aplica essas escolhas na detecção.

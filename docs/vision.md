@@ -1,4 +1,4 @@
-# REA Vision — v0.2.3
+# REA Vision — v0.2.4
 
 Primeira implementação computacional do REA-3D. Este módulo trabalha localmente sobre arquivos de imagem, sem enviar fotografias para serviços externos. Não produz malhas, nuvens de pontos, poses, medidas reais ou probabilidades de sucesso.
 
@@ -50,6 +50,8 @@ A variância do Laplaciano também depende da textura, ruído, iluminação e re
 ## Segmentação candidata
 
 O modo `border` supõe fundo aproximadamente uniforme e objeto separado das bordas. Usa a mediana RGB da faixa periférica como fundo e a distância máxima por canal para distinguir pixels. Verifica dispersão na borda, proporção de borda classificada como primeiro plano e área estimada de primeiro plano. Essas regras são heurísticas, não testes de verdade geométrica.
+
+No fluxo `vision adapt`, cada foto recebe uma decisão própria. Quando as bordas variam, o algoritmo tenta modelar a mudança suave de cor no fundo. Se o fundo continuar complexo, tenta um recorte com GrabCut. O editor exibe a proposta. O modo `scan --mask border` continua exigindo bordas uniformes. Consulte os [critérios por imagem](adaptive-intake.md#decisão-por-foto).
 
 O modo `alpha` utiliza canal alfa acima de 127, quando existe transparência. Não identifica semanticamente o objeto.
 

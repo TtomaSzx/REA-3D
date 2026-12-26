@@ -28,7 +28,7 @@ def intake(request, goal, no_recapture, count):
         r"\b(?:sem (?:novas|mais) fotos|(?:so|apenas) (?:estas|essas|as) (?:imagens|fotos)|"
         r"nao (?:posso|consigo|da|sera possivel|tenho como|vou conseguir).{0,48}(?:fotograf|fotos|recaptur))", text))
     measurements = re.findall(r"\b\d+(?:[.,]\d+)?\s*(?:mm|cm|m|pol)\b", text)
-    clutter = bool(re.search(r"\b(?:mao|maos|dedos?|estamp\w*|oclus\w*|cobrindo|fundo confuso)\b", positive))
+    clutter = bool(re.search(r"\b(?:mao|maos|dedos?|estamp\w*|apoiad[oa]s?|segurando|segurad[oa]s?|oclus\w*|cobrindo|fundo confuso)\b", positive))
     actions = [GOALS[g][1] for g in goals]
     if measurements:
         actions.append("Confira unidade e origem de cada valor mencionado. O texto pode conter exemplos ou negações.")
@@ -74,6 +74,58 @@ def photo_policy(details):
     return flags, enhance
 
 
+def _obstruction_notes(request, names):
+    """Optional [relative/path] notes. Unscoped warnings require individual review."""
+    mentioned, general = set(), []
+    for line in request.splitlines():
+        match = re.fullmatch(r"\s*\[([^]]+)\]\s*(.*)", line)
+        if match and match[1] in names:
+            if intake(match[2], "auto", False, 1)["possible_obstruction_reported"]:
+                mentioned.add(match[1])
+        else:
+            general.append(line)
+    return (set(names) if intake("\n".join(general), "auto", False, 1)["possible_obstruction_reported"]
+            else mentioned)
+
+
+def _pack(candidate):
+    import numpy as np
+    if candidate is None:
+        return None
+    h, w = candidate.shape
+    return {"width": w, "height": h, "bits": base64.b64encode(np.packbits(candidate)).decode()}
+
+
+def unpack(data, size):
+    """Reuse the actual proposal shown for review, including across OpenCV versions."""
+    import cv2
+    import numpy as np
+    if data is None:
+        return None
+    if (not isinstance(data, dict) or set(data) != {"width", "height", "bits"}
+            or not all(type(data[k]) is int and 1 <= data[k] <= 1024 for k in ("width", "height"))
+            or not isinstance(data["bits"], str) or len(data["bits"]) > 175000):
+        raise ValueError("invalid mask")
+    h, w = data["height"], data["width"]
+    packed = base64.b64decode(data["bits"], validate=True)
+    if len(packed) != (h*w + 7)//8:
+        raise ValueError("incorrect mask length")
+    raw = np.unpackbits(np.frombuffer(packed, dtype=np.uint8), count=h*w).reshape(h, w)
+    return cv2.resize(raw, tuple(size), interpolation=cv2.INTER_NEAREST).astype(bool)
+
+
+def _overlay(candidate, size):
+    from PIL import Image
+    if candidate is None:
+        return None
+    alpha = Image.fromarray(candidate.astype("uint8") * 96).resize(size, Image.Resampling.NEAREST)
+    overlay = Image.new("RGBA", size, (64, 203, 255, 0))
+    overlay.putalpha(alpha)
+    buf = BytesIO()
+    overlay.save(buf, format="PNG")
+    return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
+
+
 def adapt(source, output, request="", goal="auto", no_recapture=False):
     output = Path(output)
     if source is None and not request.strip():
@@ -86,13 +138,14 @@ def adapt(source, output, request="", goal="auto", no_recapture=False):
         paths, root = _inputs(Path(source))
         if output.resolve().is_relative_to(root.resolve()):
             raise ValueError("output directory must be outside the input directory")
+    warnings = _obstruction_notes(request, {p.relative_to(root).as_posix() for p in paths})
     output.mkdir(parents=True, exist_ok=False)
     for path in paths:
         name = path.relative_to(root).as_posix()
         record = {"path": name}
         records.append(record)
         try:
-            details, _, rgb = analyze_image(path, "auto", 35, 1024)
+            details, candidate, rgb = analyze_image(path, "adaptive", 35, 1024)
         except (OSError, SyntaxError, ValueError, TypeError, OverflowError,
                 KeyError, IndexError, Image.DecompressionBombError) as exc:
             record.update(status="error", error_type=type(exc).__name__)
@@ -103,25 +156,38 @@ def adapt(source, output, request="", goal="auto", no_recapture=False):
             continue
         seen[digest] = name
         flags, enhance = photo_policy(details)
-        record.update(status="ok", flags=flags, **details)
-        regions[name] = {"sha256": digest, "target": None, "exclude": [],
-                         "group": "", "clahe": enhance, "allow_auto": "needs_target" not in flags}
+        mask = details["mask"]
+        if mask["method"] == "grabcut":
+            flags.append("complex_scene")
+        if mask.get("substantial_components", 0) > 1:
+            flags.append("multiple_regions")
+        if mask.get("touches_frame"):
+            flags.append("touches_frame")
+        if name in warnings:
+            flags.append("reported_obstruction")
+        route = "mark" if candidate is None else (
+            "review" if {"multiple_regions", "touches_frame", "reported_obstruction", "complex_scene"}.intersection(flags)
+            else "candidate")
+        record.update(status="ok", flags=flags, route=route, **details)
+        regions[name] = {"sha256": digest, "mask": _pack(candidate), "method": mask["method"], "target": None, "exclude": [],
+                         "group": "", "clahe": enhance, "allow_auto": route == "candidate"}
         preview = Image.fromarray(rgb)
         preview.thumbnail((768, 768))
         buf = BytesIO()
         preview.save(buf, format="JPEG", quality=85)
-        previews.append({"path": name, "flags": flags,
+        previews.append({"path": name, "flags": flags, "route": route,
+                         "overlay": _overlay(candidate, preview.size),
                          "src": "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()})
     plan = intake(request, goal, no_recapture, len(regions))
     if source is not None and not regions:
         plan["mode"] = "no_readable_photos"
         plan["actions"] = ["Confira os formatos e os arquivos com erro antes de interpretar as imagens."]
-    if plan["possible_obstruction_reported"]:
-        for record in records:
-            if record["status"] == "ok" and "needs_target" not in record["flags"]:
-                record["flags"].append("needs_target")
-    if any("needs_target" in r.get("flags", []) for r in records):
-        plan["actions"].append("Abra regions.html e marque as peças sem máscara confiável antes de comparar.")
+    plan["routes"] = {key: sum(r.get("route") == key for r in records)
+                      for key in ("candidate", "review", "mark")}
+    if plan["routes"]["review"]:
+        plan["actions"].append("Confira as áreas azuis pendentes. Aceite ou corrija cada uma no editor.")
+    if plan["routes"]["mark"]:
+        plan["actions"].append("Marque o alvo nas fotos sem máscara candidata que deseja comparar.")
     if any("extreme_pixels" in r.get("flags", []) for r in records):
         plan["actions"].append("Confira sombras e reflexos em outras vistas disponíveis. Contraste não recupera detalhes perdidos.")
     if any("weak_detail" in r.get("flags", []) for r in records):
@@ -130,7 +196,7 @@ def adapt(source, output, request="", goal="auto", no_recapture=False):
               "images": records, "incomplete": any(r["status"] == "error" for r in records)}
     (output / "adapt-report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf8")
     if regions:
-        selection = {"version": 1, "manual_only": plan["possible_obstruction_reported"], "images": regions}
+        selection = {"version": 2, "manual_only": False, "images": regions}
         (output / "regions.json").write_text(json.dumps(selection, indent=2), encoding="utf8")
         template = files("rea3d").joinpath("regions.html").read_text(encoding="utf8")
         payload = json.dumps([selection, previews, plan]).replace("<", r"\u003c")
@@ -147,12 +213,16 @@ def _valid_box(box):
 def load_regions(path, names):
     from .cli import unique_object
     data = json.loads(Path(path).read_text(encoding="utf8"), object_pairs_hook=unique_object)
-    if (not isinstance(data, dict) or type(data.get("version")) is not int or data["version"] != 1
+    if (not isinstance(data, dict) or type(data.get("version")) is not int or data["version"] not in (1, 2)
             or type(data.get("manual_only")) is not bool or not isinstance(data.get("images"), dict)
             or not data["images"] or not data["images"].keys() <= names):
         raise ValueError("invalid regions file or unknown photo")
+    fields = {"target", "exclude", "group", "clahe", "sha256", "allow_auto"}
+    if data["version"] == 2:
+        fields.update(("mask", "method"))
     for name, item in data["images"].items():
-        if (not isinstance(item, dict) or set(item) != {"target", "exclude", "group", "clahe", "sha256", "allow_auto"}
+        if (not isinstance(item, dict) or set(item) != fields
+                or (data["version"] == 2 and item["method"] not in ("grabcut", "alpha", "border", "gradient"))
                 or not isinstance(item["sha256"], str) or not isinstance(item["group"], str)
                 or type(item["allow_auto"]) is not bool
                 or type(item["clahe"]) is not bool or not isinstance(item["exclude"], list)

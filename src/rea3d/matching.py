@@ -152,9 +152,11 @@ def match_directory(source, output, detector="sift", max_side=1024, window=None,
         raise ValueError("matching requires at least two images")
     if output.resolve().is_relative_to(root.resolve()):
         raise ValueError("output directory must be outside the input directory")
+    mask_mode = "none"
     if regions is not None:
-        from .adaptive import load_regions, prepare
+        from .adaptive import load_regions, prepare, unpack
         selection = load_regions(regions, {p.relative_to(root).as_posix() for p in paths})
+        mask_mode = "none" if selection["version"] == 2 else "auto"
     output.mkdir(parents=True, exist_ok=False)
     if detector == "sift":
         extractor, norm = cv2.SIFT_create(nfeatures=LIMIT), cv2.NORM_L2
@@ -168,7 +170,7 @@ def match_directory(source, output, detector="sift", max_side=1024, window=None,
         record = {"id": key, "path": path.relative_to(root).as_posix()}
         images.append(record)
         try:
-            details, candidate, rgb = analyze_image(path, "auto" if regions else "none", 35, max_side)
+            details, candidate, rgb = analyze_image(path, mask_mode, 35, max_side)
             digest = details["sha256"]
             size = details["analysis_size_px"]
             record.update(sha256=digest, analysis_size_px=size,
@@ -183,9 +185,13 @@ def match_directory(source, output, detector="sift", max_side=1024, window=None,
                     record.update(status="error", error_type="missing_or_changed_region")
                     failed = True
                     continue
+                if selection["version"] == 2:
+                    candidate = unpack(item["mask"], size)
                 group = item["group"].strip()
                 rgb, mask, method = prepare(rgb, candidate, item, selection["manual_only"])
-                record.update(region=method, selection=item, active_fraction=float(mask.mean()/255))
+                record["mask_method"] = item.get("method") or details["mask"]["method"]
+                record.update(region=method, selection={k: v for k, v in item.items() if k != "mask"},
+                              active_fraction=float(mask.mean()/255))
             current = _features(rgb, extractor, mask)
         except (OSError, ValueError, SyntaxError, OverflowError, TypeError, KeyError,
                 IndexError, Image.DecompressionBombError, cv2.error) as exc:
@@ -220,6 +226,7 @@ def match_directory(source, output, detector="sift", max_side=1024, window=None,
               "limitations": ["Candidate links can follow the background.",
                               "Hull coverage is not physical overlap, depth or precision."]}
     if regions:
+        report["settings"]["regions_version"] = selection["version"]
         report["settings"]["manual_only"] = selection["manual_only"]
         report["unlocalized"] = sum(r.get("region") in ("empty", "unlocalized") for r in images)
         report["limitations"].append("Masks constrain keypoint centers only. Inspect the original photos.")

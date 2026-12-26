@@ -249,6 +249,9 @@ def main(argv=None):
                         print(plan["question"])
                     print(args.output / "adapt-report.json")
                     if plan["unique_photos"]:
+                        routes = plan["routes"]
+                        print(f"Máscaras candidatas: {routes['candidate']} | "
+                              f"Revisar: {routes['review']} | Marcar: {routes['mark']}")
                         print("Editor privado com prévias:", args.output / "regions.html")
                     return int(report["incomplete"])
                 if args.vision_command == "review":

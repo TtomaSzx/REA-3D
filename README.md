@@ -2,9 +2,9 @@
 
 **[Instalar](#instalar) · [Atualizar](#atualizar) · [Testar sem fotos](#testar-sem-fotos) · [Adaptar ao pedido](docs/adaptive-intake.md) · [Usar suas fotos](#usar-suas-fotos) · [Histórico de versões](CHANGELOG.md)**
 
-O **REA-3D** (Reverse Engineering Architecture 3D) ajuda a documentar objetos físicos e comparar fotografias para projetos de engenharia reversa. A **v0.2.3** combina o pedido em português com a inspeção de fotos, valida manifestos e permite revisar os pontos em comum entre imagens em um HTML interativo local. A reconstrução automática de malhas 3D ainda está no [roadmap](docs/roadmap.md).
+O **REA-3D** (Reverse Engineering Architecture 3D) ajuda a documentar objetos físicos e comparar fotografias para projetos de engenharia reversa. A **v0.2.4** combina o pedido em português com a inspeção de fotos, valida manifestos e permite revisar os pontos em comum entre imagens em um HTML interativo local. A reconstrução automática de malhas 3D ainda está no [roadmap](docs/roadmap.md).
 
-Quer usar apenas as instruções em um chat de IA? Abra o [Master Prompt v1.6](prompts/REA-3D-MASTER.md) e siga o [guia de uso do prompt](#use-o-prompt-em-um-agente-externo). Essa opção dispensa a instalação local.
+Quer usar apenas as instruções em um chat de IA? Abra o [Master Prompt v1.7](prompts/REA-3D-MASTER.md) e siga o [guia de uso do prompt](#use-o-prompt-em-um-agente-externo). Essa opção dispensa a instalação local.
 
 ## Instalar
 
@@ -75,6 +75,8 @@ git log -1 --oneline
 rea3d validate examples/nimbo-110/project.json
 ```
 
+**Atualizando da v0.2.3?** Os arquivos de regiões antigos continuam válidos. Execute `vision adapt` com uma saída nova para obter sugestões por foto no editor. Consulte o [guia de revisão](docs/adaptive-intake.md#decisão-por-foto).
+
 **Atualizando da v0.2.2?** Confira `rea3d vision adapt --help`. A [seleção de regiões](docs/adaptive-intake.md) é opcional e requer uma nova execução para filtrar os pontos.
 
 **Atualizando da v0.2.1?** Reaproveite o arquivo `match-report.json` com a pasta original de fotos. Confira o novo comando com `rea3d vision review --help`.
@@ -104,7 +106,7 @@ Abra **`artifacts/match-demo-01/review.html`** no navegador para inspecionar as 
 rea3d vision adapt captures/meu-objeto --request "Quero ver o encaixe. Há mãos ao fundo." --no-recapture --output artifacts/plano-01
 ```
 
-Abra `artifacts/plano-01/regions.html`, marque a peça e exclua interferências. Salve o JSON baixado dentro de `artifacts/plano-01/` como `regions-edited.json`. Para aplicar as marcações, rode
+Abra `artifacts/plano-01/regions.html`. Confira o recorte azul de cada foto e habilite as sugestões úteis. Se necessário, marque a peça em verde e exclua interferências em vermelho. Salve o JSON baixado dentro de `artifacts/plano-01/` como `regions-edited.json`. Para aplicar as marcações, rode
 
 ```sh
 rea3d vision match captures/meu-objeto --regions artifacts/plano-01/regions-edited.json --output artifacts/alvo-01
@@ -162,7 +164,7 @@ Execute `init` uma vez. Edite `project.json` com os dados revisados e repita `va
 4. Peça a análise das evidências e a seleção do método adequado.
 5. Solicite um inventário de evidências, hipóteses e um manifesto JSON; revise os dados e forneça novas referências. Se o agente tiver ferramentas 3D, peça a reconstrução como etapa separada.
 
-**O REA-3D v0.2.3 não gera modelos 3D nem exporta malhas.** Um agente externo com ferramentas pode executar as etapas disponíveis; um chat sem ferramentas deve limitar suas afirmações à análise que realmente consegue realizar. Nenhum dos dois deve declarar uma reconstrução ou teste que não executou.
+**O REA-3D v0.2.4 não gera modelos 3D nem exporta malhas.** Um agente externo com ferramentas pode executar as etapas disponíveis; um chat sem ferramentas deve limitar suas afirmações à análise que realmente consegue realizar. Nenhum dos dois deve declarar uma reconstrução ou teste que não executou.
 
 ![Fluxo conceitual REA-3D: fotografias, reconstrução, malha 3D e modelo de engenharia reversa](docs/images/rea3d-overview.webp)
 
@@ -211,7 +213,7 @@ Esta camada reúne imagens, vídeos, manuais, desenhos, especificações e medi�
 
 ### 2. REA Vision — análise computacional
 
-Transforma fotografias em informações úteis à reconstrução. A v0.2.3 calcula métricas de luminosidade e nitidez, metadados ópticos, hashes, orientação EXIF e máscaras candidatas por fundo uniforme ou canal alfa. O comando `vision match` compara características locais com OpenCV e filtra os pares por consistência geométrica usando RANSAC. Correção de distorção e segmentação semântica permanecem planejadas.
+Transforma fotografias em informações úteis à reconstrução. A v0.2.4 calcula métricas de luminosidade e nitidez, metadados ópticos, hashes, orientação EXIF e máscaras candidatas. O fluxo adaptativo também trata variações suaves de luz no fundo e sugere recortes por GrabCut em cenas complexas. O comando `vision match` compara características locais com OpenCV e filtra os pares por consistência geométrica usando RANSAC. Correção de distorção e segmentação semântica permanecem planejadas.
 
 **Saídas atuais:** relatório JSON de imagens e máscaras PNG candidatas, quando solicitadas. Veja [REA Vision](docs/vision.md). A comparação produz um grafo de ligações candidatas e coordenadas correspondentes. O comando `vision review` gera um HTML local para revisar os pares e exportar um parecer em JSON. A estimação de poses permanece planejada.
 
@@ -262,7 +264,7 @@ Converte o resultado efetivamente produzido para o formato adequado à aplicaç�
 | STL | Prototipagem quando a malha e a escala forem verificadas |
 | JSON | Parâmetros, evidências e relações de montagem |
 
-A v0.2.3 gera manifestos e relatórios JSON, máscaras PNG e HTML para revisão de fotos. A exportação de geometria 3D permanece planejada.
+A v0.2.4 gera manifestos e relatórios JSON, máscaras PNG e HTML para revisão de fotos. A exportação de geometria 3D permanece planejada.
 
 </details>
 
@@ -280,7 +282,7 @@ A metodologia classifica as características do objeto para evitar que estimativ
 
 ### Captura com e sem referência dimensional
 
-O REA-3D adapta a reconstrução aos recursos que cada usuário tem no momento. O **Master Prompt v1.6** inclui captura com régua, trena, paquímetro, medidas escritas, referências padronizadas, alvos calibrados, sensores e combinações de escalas.
+O REA-3D adapta a reconstrução aos recursos que cada usuário tem no momento. O **Master Prompt v1.7** inclui captura com régua, trena, paquímetro, medidas escritas, referências padronizadas, alvos calibrados, sensores e combinações de escalas.
 
 | Situação | Estratégia |
 | --- | --- |

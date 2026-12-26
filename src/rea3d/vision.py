@@ -105,6 +105,80 @@ def _mask(sample, rgb, mode, threshold, has_transparency):
                        "method": mode, **details}
 
 
+def _gradient_mask(rgb, threshold):
+    """Model smooth changes in background RGB, only if the perimeter fits."""
+    h, w = rgb.shape[:2]
+    band = max(1, round(min(h, w) * .04))
+    rim = np.ones((h, w), dtype=bool)
+    rim[band:-band, band:-band] = False
+    y, x = np.nonzero(rim)
+    # Fit on a bounded subsample and check residuals on the entire perimeter.
+    step = max(1, len(x) // 4096)
+    u, v = x[::step], y[::step]
+    design = np.column_stack((u / (w - 1), v / (h - 1), np.ones(len(u))))
+    plane, _, rank, _ = np.linalg.lstsq(design, rgb[v, u], rcond=None)
+    if rank < 3:
+        return None, {"reason": "underdetermined_background"}
+    a, b, c = plane.astype(np.float32)
+    predicted = (np.linspace(0, 1, w, dtype=np.float32)[None, :, None] * a
+                 + np.linspace(0, 1, h, dtype=np.float32)[:, None, None] * b + c)
+    residual = np.abs(rgb - predicted).max(axis=2)
+    spread = float(np.quantile(residual[rim], .95))
+    candidate = residual > threshold
+    fraction = float(candidate.mean())
+    info = {"threshold_rgb_max_channel": threshold, "residual_p95": spread,
+            "foreground_fraction": fraction}
+    if spread > threshold / 2 or candidate[rim].mean() > .01:
+        return None, {**info, "reason": "complex_border"}
+    if not .005 <= fraction <= .85:
+        return None, {**info, "reason": "foreground_area_outside_heuristic_range"}
+    return candidate, info
+
+
+def _propose_foreground(rgb):
+    """A centered initialization is a weak prior. Always require human review."""
+    import cv2
+    h, w = rgb.shape[:2]
+    scale = min(1., 320 / max(h, w))
+    sh, sw = round(h * scale), round(w * scale)
+    if min(sh, sw) < 32:
+        return None
+    sample = cv2.resize(rgb, (sw, sh), interpolation=cv2.INTER_AREA)
+    dx, dy = max(2, sw // 25), max(2, sh // 25)
+    segmentation = np.zeros((sh, sw), np.uint8)
+    try:
+        cv2.grabCut(sample, segmentation, (dx, dy, sw - 2*dx, sh - 2*dy),
+                    None, None, 3, cv2.GC_INIT_WITH_RECT)
+    except cv2.error:
+        return None
+    region = (segmentation & 1)
+    if not .01 <= region.mean() <= .8:
+        return None
+    return cv2.resize(region, (w, h), interpolation=cv2.INTER_NEAREST).astype(bool)
+
+
+def _adaptive_mask(sample, rgb, threshold, transparent):
+    mode = "alpha" if transparent else "border"
+    candidate, info = _mask(sample, rgb, mode, threshold, transparent)
+    if info.get("reason") == "border_background_not_uniform":
+        candidate, meta = _gradient_mask(rgb, threshold)
+        info = {"method": "gradient", "status": "candidate" if candidate is not None else "rejected",
+                "initial_border_p95": info["border_p95_distance"], **meta}
+    if candidate is None and info.get("reason") == "complex_border":
+        candidate = _propose_foreground(rgb)
+        if candidate is not None:
+            info = {"method": "grabcut", "status": "candidate", "foreground_fraction": float(candidate.mean()),
+                    "background_test": info}
+    if candidate is not None:
+        import cv2
+        # Distinct islands may be parts of the same object. Never discard one silently.
+        _, _, stats, _ = cv2.connectedComponentsWithStats(candidate.astype(np.uint8))
+        sizes = stats[1:, cv2.CC_STAT_AREA]
+        info["substantial_components"] = int(np.count_nonzero(sizes >= max(1, .05 * sizes.sum())))
+        info["touches_frame"] = bool(candidate[[0, -1], :].any() or candidate[:, [0, -1]].any())
+    return candidate, info
+
+
 def inspect_photo(path, mask_mode="none", threshold=35, max_side=1024):
     """Return computed metadata and optionally a candidate mask at analysis resolution."""
     details, candidate, _ = analyze_image(path, mask_mode, threshold, max_side)
@@ -139,7 +213,10 @@ def analyze_image(path, mask_mode, threshold, max_side):
             rgb = np.asarray(composite.convert("RGB"))
             if mask_mode == "auto":
                 mask_mode = "alpha" if has_transparency else "border"
-            candidate, mask = _mask(rgba, rgb, mask_mode, threshold, has_transparency)
+            if mask_mode == "adaptive":
+                candidate, mask = _adaptive_mask(rgba, rgb, threshold, has_transparency)
+            else:
+                candidate, mask = _mask(rgba, rgb, mask_mode, threshold, has_transparency)
             return {
                 "sha256": digest.hexdigest(), "format": image_format,
                 "raw_size_px": raw_size, "oriented_size_px": oriented_size,

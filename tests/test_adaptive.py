@@ -161,3 +161,92 @@ class AdaptiveTests(unittest.TestCase):
         adapt(self.src, self.root / "manual", "mãos ao fundo")
         run = match_directory(self.src, self.root / "held", regions=self.root / "manual/regions.json")
         self.assertEqual(run["unlocalized"], 2)
+
+    def test_varied_objects_and_lighting(self):
+        from rea3d.adaptive import unpack
+        y, x = np.indices((180, 240))
+        circle = (x-110)**2 + (y-90)**2 <= 55**2
+        targets = {
+            "ring": circle & ((x-110)**2 + (y-90)**2 >= 26**2),
+            "bracket": (x>45) & (x<195) & (y>25) & (y<150) & ((y>125) | (x<70)),
+            "bottle": (np.abs(x-130)<np.where(y < 65, 14, 37)) & (y>20) & (y<159),
+            "plate": (x>15) & (x<134) & (y>20) & (y<110),
+        }
+        expected = {}
+        for shape, target in targets.items():
+            for light, background in [("even", 215), ("dim", 65),
+                                      ("side", 120 + x//2), ("diagonal", 230-x//4-y//3)]:
+                name = f"{shape}-{light}.png"
+                Image.fromarray(np.where(target, 18, background).astype("uint8")).save(self.src/name)
+                expected[name] = target
+        report = adapt(self.src, self.out)
+        self.assertEqual(report["plan"]["routes"], {"candidate": 16, "review": 0, "mark": 0})
+        entries = json.loads(self.regions.read_text())["images"]
+        for name, target in expected.items():
+            with self.subTest(name=name):
+                entry = entries[name]
+                self.assertTrue(entry["allow_auto"])
+                self.assertEqual(entry["method"], "gradient" if "side" in name or "diagonal" in name else "border")
+                np.testing.assert_array_equal(unpack(entry["mask"], (240, 180)), target)
+
+    def test_scoped_notes_multiple_objects_and_support(self):
+        from PIL import ImageDraw
+        for i in range(4):
+            im = Image.new("RGB", (240, 180), "white")
+            draw = ImageDraw.Draw(im)
+            draw.ellipse((55+i, 15, 145, 125), fill="navy")
+            if i == 2:
+                draw.rectangle((172, 40, 212, 100), fill="orange")
+            if i == 3:
+                draw.rectangle((99, 110, 101, 179), fill="gray")
+            im.save(self.src / f"{i}.png")
+        report = adapt(self.src, self.out, "Modelo 3D de um suporte\n[1.png] mão segurando a peça")
+        photos = report["images"]
+        self.assertEqual([r["route"] for r in photos], ["candidate", "review", "review", "review"])
+        for i, flag in enumerate(["reported_obstruction", "multiple_regions", "touches_frame"], 1):
+            self.assertIn(flag, photos[i]["flags"])
+        selection = json.loads(self.regions.read_text())
+        self.assertTrue(selection["images"]["0.png"]["allow_auto"])
+        self.assertFalse(selection["images"]["1.png"]["allow_auto"])
+        selection["images"]["2.png"]["allow_auto"] = True
+        selection["images"]["2.png"]["exclude"] = [[.7, 0, 1, 1]]
+        self.regions.write_text(json.dumps(selection))
+        result = match_directory(self.src, self.root / "comparison", regions=self.regions)
+        self.assertEqual(result["unlocalized"], 2)
+        self.assertLess(result["images"][2]["active_fraction"], photos[2]["mask"]["foreground_fraction"])
+
+    def test_complex_background_proposal_needs_review(self):
+        y, x = np.indices((180, 240))
+        bg = np.where(((x//9+y//9)%2)[..., None], [122,160,183], [194,207,221]).astype("uint8")
+        obj = (x-120)**2 + (y-90)**2 <= 53**2
+        bg[obj] = [233, 20, 37]
+        Image.fromarray(bg).save(self.src / "a.png")
+        Image.fromarray(np.roll(bg, 6, axis=0)).save(self.src / "b.png")
+        run = adapt(self.src, self.out)
+        self.assertEqual(run["plan"]["routes"]["review"], 2)
+        for record in run["images"]:
+            self.assertIn("complex_scene", record["flags"])
+        result = match_directory(self.src, self.root / "pending", regions=self.regions)
+        self.assertEqual(result["unlocalized"], 2)
+        selection = json.loads(self.regions.read_text())
+        from rea3d.adaptive import unpack
+        mask = unpack(selection["images"]["a.png"]["mask"], (240,180))
+        self.assertGreater((mask & obj).sum()/(mask | obj).sum(), .95)
+        selection["images"]["a.png"]["allow_auto"] = True
+        self.regions.write_text(json.dumps(selection))
+        result = match_directory(self.src, self.root / "reviewed", max_side=120, regions=self.regions)
+        self.assertEqual(result["unlocalized"], 1)
+        self.assertAlmostEqual(result["images"][0]["active_fraction"], mask.mean(), delta=.01)
+
+    def test_legacy_regions_and_invalid_bitmap(self):
+        selection = self.pair()
+        selection["images"]["0.png"]["mask"] = {"width": 1024, "height": 40, "bits": "AAAA"}
+        self.regions.write_text(json.dumps(selection))
+        result = match_directory(self.src, self.root / "bad", regions=self.regions)
+        self.assertTrue(result["incomplete"])
+        selection["version"] = 1
+        for item in selection["images"].values():
+            del item["method"], item["mask"]
+        self.regions.write_text(json.dumps(selection))
+        result = match_directory(self.src, self.root / "legacy", regions=self.regions)
+        self.assertEqual(result["pairs"][0]["status"], "candidate")

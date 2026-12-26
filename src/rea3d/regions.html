@@ -16,13 +16,17 @@ label{display:block;margin-top:12px}#group{width:100%}#status{color:#ffd18a}#act
 @media(max-width:720px){main{grid-template-columns:100%}canvas{max-height:43vh}body{padding:10px}section,aside{padding:10px}}
 </style>
 <header><h1>REA-3D · Delimitar peças</h1><button id="save">Salvar regiões</button></header>
-<p>Arquivo privado com fotos. Arraste sobre a imagem para marcar a peça em verde. Cubra mãos e objetos indesejados em vermelho. Salve antes de fechar.</p>
+<p>Arquivo privado. Confira a sugestão azul ou arraste para substituí-la por uma caixa verde. Exclua interferências em vermelho. Salve antes de fechar.</p>
 <main>
 <section>
 <nav><button id="prev" aria-label="Anterior">←</button><select id="photos" aria-label="Escolher foto"></select><button id="next" aria-label="Seguinte">→</button></nav>
 <h2 id="name"></h2>
 <div class="tools"><button id="target" aria-pressed="true">Peça</button><button id="exclude" aria-pressed="false">Excluir área</button><button id="undo">Desfazer</button></div>
 <canvas id="area" aria-label="Marcar regiões da foto"></canvas>
+<div id="proposed" hidden>
+<label><input type="checkbox" id="preview" checked> Mostrar sugestão azul</label>
+<label><input type="checkbox" id="use"> Usar esta sugestão na comparação</label>
+</div>
 <div id="status" role="status"></div>
 </section>
 <aside>
@@ -40,9 +44,14 @@ label{display:block;margin-top:12px}#group{width:100%}#status{color:#ffd18a}#act
 'use strict';
 const [selection, photos, plan] = __DATA__;
 const el=id=>document.getElementById(id), canvas=el('area'), ctx=canvas.getContext('2d');
-const flags={needs_target:'Delimite a peça para habilitar a comparação.',dark:'Imagem escura.',low_contrast:'Baixo contraste.',weak_detail:'Pouco detalhe ou desfoque possível.',extreme_pixels:'Áreas muito claras ou escuras.'};
+const flags={
+  complex_scene:'Fundo complexo. Verifique se a seleção incluiu o apoio ou cortou a peça.',
+  multiple_regions:'Há áreas separadas. Confira se pertencem ao mesmo objeto.',
+  touches_frame:'A seleção toca a borda. Confira a parte que pode estar cortada.',
+  reported_obstruction:'O texto menciona possível interferência. Verifique esta foto.',
+needs_target:'Delimite a peça para habilitar a comparação.',dark:'Imagem escura.',low_contrast:'Baixo contraste.',weak_detail:'Pouco detalhe ou desfoque possível.',extreme_pixels:'Áreas muito claras ou escuras.'};
 const historyByPhoto=photos.map(()=>[]);
-let index=0, mode='target', drag=null, image=null;
+let overlay=null, index=0, mode='target', drag=null, image=null;
 const current=()=>selection.images[photos[index].path];
 photos.forEach((p,i)=>el('photos').add(new Option((i+1)+' / '+photos.length+' · '+p.path,i)));
 for(const action of plan.actions){const li=document.createElement('li');li.textContent=action;el('actions').append(li)}
@@ -57,12 +66,18 @@ function draw(){
   const entry=current();
   if(image && image.naturalWidth){
     ctx.drawImage(image,0,0);
+    if(!entry.target && overlay?.naturalWidth && el('preview').checked){
+      ctx.drawImage(overlay,0,0,canvas.width,canvas.height);
+    }
     drawBox(entry.target,'#39ffb6');
     for(const box of entry.exclude)drawBox(box,'#ff5c4a');
     if(drag)drawBox(drag.box,mode==='target'?'#39ffb6':'#ff5c4a');
   }
   el('undo').disabled=!historyByPhoto[index].length;
-  const status=entry.target?'Peça marcada':photos[index].flags.includes('needs_target')?'Sem alvo utilizável':'Máscara automática candidata';
+  el('proposed').hidden=!!entry.target || !photos[index].overlay;
+  el('use').checked=entry.allow_auto;
+  const status=entry.target?'Peça marcada':!photos[index].overlay?'Marque a peça':
+    entry.allow_auto?'Sugestão habilitada':'Sugestão pendente · sem pontos';
   el('status').textContent=status+' · Exclusões: '+entry.exclude.length;
 }
 function tool(next){
@@ -80,6 +95,12 @@ function show(i){
   ctx.clearRect(0,0,canvas.width,canvas.height);
   const img=new Image(); image=img;
   img.onload=()=>{if(image===img){canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;draw()}};
+  overlay=null;el('preview').checked=true;
+  if(photo.overlay){
+    const mask=new Image();overlay=mask;
+    mask.onload=()=>{if(overlay===mask)draw()};
+    mask.src=photo.overlay;
+  }
   img.src=photo.src;tool('target');
 }
 function pos(e){
@@ -108,6 +129,8 @@ canvas.onpointerup=e=>{
   draw();
 };
 el('undo').onclick=()=>{Object.assign(current(),historyByPhoto[index].pop());draw()};
+el('preview').onchange=draw;
+el('use').onchange=e=>{current().allow_auto=e.target.checked;draw()};
 el('group').oninput=e=>current().group=e.target.value.trim();
 el('clahe').onchange=e=>current().clahe=e.target.checked;
 el('target').onclick=()=>tool('target');el('exclude').onclick=()=>tool('exclude');
