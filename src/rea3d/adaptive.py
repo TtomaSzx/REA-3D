@@ -126,14 +126,23 @@ def _overlay(candidate, size):
     return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
 
 
-def adapt(source, output, request="", goal="auto", no_recapture=False):
+def adapt(source, output, request="", goal="auto", no_recapture=False, *,
+          semantic=False, target=None, reference=None, hands=False):
     output = Path(output)
     if source is None and not request.strip():
         raise ValueError("provide photos or --request")
+    from .context import configure
+    with configure(source, semantic, target, reference, hands, request) as context:
+        return _adapt(source, output, request, goal, no_recapture, context, target)
+
+
+def _adapt(source, output, request, goal, no_recapture, context, target):
     records, previews, regions, seen = [], [], {}, {}
     paths = []
     if source is not None:
+        import cv2
         from PIL import Image
+        from .context import hand_boxes
         from .vision import _inputs, analyze_image
         paths, root = _inputs(Path(source))
         if output.resolve().is_relative_to(root.resolve()):
@@ -165,8 +174,27 @@ def adapt(source, output, request="", goal="auto", no_recapture=False):
             flags.append("touches_frame")
         if name in warnings:
             flags.append("reported_obstruction")
+        suggestions = []
+        if context:
+            detector, key, ref, hands = context
+            try:
+                if detector:
+                    suggestions = detector.predict(rgb, key)
+                if hands:
+                    suggestions.extend(hand_boxes(hands, rgb, key))
+                if ref:
+                    proposal, record["reference_status"] = ref.locate(rgb, details)
+                    if proposal:
+                        suggestions.insert(0, proposal)
+            except (ValueError, OSError, cv2.error):
+                record.update(status="error", error_type="recognition_failed")
+                continue
+            suggestions.sort(key=lambda d: not d["requested"])
+            record["suggestions"] = suggestions
+            if target or key or ref or suggestions:
+                flags.append("check_context")
         route = "mark" if candidate is None else (
-            "review" if {"multiple_regions", "touches_frame", "reported_obstruction", "complex_scene"}.intersection(flags)
+            "review" if {"multiple_regions", "touches_frame", "reported_obstruction", "complex_scene", "check_context"}.intersection(flags)
             else "candidate")
         record.update(status="ok", flags=flags, route=route, **details)
         regions[name] = {"sha256": digest, "mask": _pack(candidate), "method": mask["method"], "target": None, "exclude": [],
@@ -175,10 +203,24 @@ def adapt(source, output, request="", goal="auto", no_recapture=False):
         preview.thumbnail((768, 768))
         buf = BytesIO()
         preview.save(buf, format="JPEG", quality=85)
-        previews.append({"path": name, "flags": flags, "route": route,
+        previews.append({"path": name, "flags": flags, "route": route, "suggestions": suggestions,
                          "overlay": _overlay(candidate, preview.size),
                          "src": "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()})
     plan = intake(request, goal, no_recapture, len(regions))
+    if context:
+        detector, key, ref, hands = context
+        plan["recognition"] = {
+            "runtime": "human-3.3.6/wasm-4.22.0" if detector else None,
+            "hands": "mediapipe-0.10.21" if hands else None,
+            "class": key, "target_source": "explicit" if target else "keywords" if key else None,
+            "reference_sha256": ref.digest if ref else None,
+            "label": target,
+            "photos_with_suggestions": sum(bool(r.get("suggestions")) for r in records),
+            "photos_with_target": sum(any(d["requested"] for d in r.get("suggestions", [])) for r in records),
+        }
+        if (key or ref) and plan["goal_source"] == "default":
+            plan["question"] = "Qual resultado você quer priorizar?"
+        plan["actions"].append("Confira as caixas amarelas. Use apenas as que correspondem à peça ou à interferência.")
     if source is not None and not regions:
         plan["mode"] = "no_readable_photos"
         plan["actions"] = ["Confira os formatos e os arquivos com erro antes de interpretar as imagens."]

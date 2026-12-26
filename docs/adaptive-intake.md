@@ -2,6 +2,8 @@
 
 O primeiro passo é decidir o que cada evidência permite concluir. Uma foto com a mão sobre uma dobradiça pode mostrar o contorno do braço e ainda deixar desconhecido o eixo da junta. Preserve as duas informações.
 
+Para associar o pedido a caixas de objetos, localizar uma peça por recorte ou conferir mãos sobrepostas, consulte [reconhecimento local](recognition.md). Uma foto com sugestão de detecção ou com alvo solicitado requer revisão ou marcação.
+
 ## Fluxo local
 
 Após [instalar o Vision](../README.md#instalar), execute na raiz do repositório. Use uma saída nova em cada tentativa. Cada linha abaixo é uma alternativa de entrada.

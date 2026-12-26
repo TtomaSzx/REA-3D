@@ -12,6 +12,52 @@ from playwright.sync_api import sync_playwright
 
 
 class BrowserReview(unittest.TestCase):
+    def test_named_reference_review(self):
+        from PIL import Image
+        import numpy as np
+        with tempfile.TemporaryDirectory() as folder, sync_playwright() as playwright:
+            root = Path(folder)
+            photos = root / "photos"
+            photos.mkdir()
+            crop = np.random.default_rng(10).integers(0, 256, (180,220), dtype=np.uint8)
+            Image.fromarray(crop).save(root/"crop.png")
+            for n in range(2):
+                frame = np.full((300,400), 200, dtype=np.uint8)
+                frame[30:210, 50+n*25:270+n*25] = crop
+                Image.fromarray(frame).save(photos/f"{n}.png")
+            out = root/"plan"
+            label = "base </script> teste"
+            subprocess.run(["rea3d","vision","adapt",photos,"--output",out,"--reference",
+                            root/"crop.png","--target",label], check=True)
+            browser = playwright.chromium.launch(executable_path=os.environ.get("REA_CHROME"))
+            for width in (390,1280):
+                with self.subTest(width=width):
+                    page = browser.new_page(viewport={"width":width,"height":850},offline=True)
+                    page.goto((out/"regions.html").as_uri())
+                    page.wait_for_function("image.naturalWidth>0")
+                    self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=innerWidth"))
+                    self.assertIn(label, page.inner_text("#choice"))
+                    page.click("#omit")
+                    self.assertIn("Exclusões: 1",page.inner_text("#status"))
+                    page.click("#undo")
+                    page.click("#pick")
+                    page.click("#next")
+                    page.click("#pick")
+                    with page.expect_download() as download:
+                        page.click("#save")
+                    regions = root/f"selected-{width}.json"
+                    download.value.save_as(regions)
+                    result = json.loads(regions.read_bytes())
+                    for i,item in enumerate(result["images"].values()):
+                        self.assertAlmostEqual(item["target"][0], (50+i*25)/400, delta=.01)
+                        self.assertEqual(item["exclude"], [])
+                    matched = root/f"reviewed-{width}"
+                    subprocess.run(["rea3d","vision","match",photos,"--regions",regions,
+                                    "--output",matched], check=True)
+                    self.assertEqual(len(json.loads((matched/"match-report.json").read_bytes())["graph"]["edges"]),1)
+                    page.close()
+            browser.close()
+
     def test_photo_specific_confirmation(self):
         from PIL import Image
         with tempfile.TemporaryDirectory() as folder, sync_playwright() as playwright:

@@ -214,6 +214,10 @@ def main(argv=None):
     context.add_argument("--request-file", type=Path, help="private UTF-8 text")
     adaptive.add_argument("--goal", choices=["auto", *GOALS], default="auto")
     adaptive.add_argument("--no-recapture", action="store_true")
+    adaptive.add_argument("--semantic", action="store_true", help="run optional local object detector")
+    adaptive.add_argument("--hands", action="store_true", help="detect possible hand regions with MediaPipe")
+    adaptive.add_argument("--target", help="category in Portuguese or label for a reference crop")
+    adaptive.add_argument("--reference", type=Path, help="isolated textured planar crop for SIFT")
     scan_cmd = vision_sub.add_parser("scan")
     scan_cmd.add_argument("input", type=Path)
     scan_cmd.add_argument("--output", required=True, type=Path)
@@ -240,11 +244,16 @@ def main(argv=None):
                     from rea3d.adaptive import adapt
                     if args.request_file:
                         args.request = args.request_file.read_text(encoding="utf8")
-                    report = adapt(args.input, args.output, args.request, args.goal, args.no_recapture)
+                    report = adapt(args.input, args.output, args.request, args.goal, args.no_recapture,
+                                   semantic=args.semantic, target=args.target, reference=args.reference, hands=args.hands)
                     plan = report["plan"]
                     print(f"Fotos únicas: {plan['unique_photos']} | Objetivos: {', '.join(plan['goals'])}")
                     for action in plan["actions"]:
                         print(action)
+                    if "recognition" in plan:
+                        result = plan["recognition"]
+                        print(f"Fotos com sugestões: {result['photos_with_suggestions']} | "
+                              f"Com alvo sugerido: {result['photos_with_target']}")
                     if plan["question"]:
                         print(plan["question"])
                     print(args.output / "adapt-report.json")

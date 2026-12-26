@@ -2,6 +2,12 @@
 
 Use o [guia de atualização](README.md#atualizar) para acompanhar a branch `main`. As versões abaixo identificam o código do pacote. Os links apontam para os commits correspondentes. O Master Prompt tem versionamento próprio.
 
+## 0.2.5
+
+- O Vision aceita uma referência visual com `--reference`. A revisão permite usar ou excluir caixas sugeridas em cada foto. Os detectores locais de objetos e mãos são opcionais.
+- **Ao atualizar da 0.2.4**, siga [Atualizar](README.md#atualizar) e o [guia dos detectores](docs/recognition.md). O detector de objetos usa Node.js e modelos locais. O extra de mãos usa um ambiente Python separado. Nenhuma migração de manifesto ou marcação é necessária.
+- O Master Prompt v1.8 orienta a conferência das sugestões por categoria e referência.
+
 ## 0.2.4
 
 - `vision adapt` classifica cada vista, tenta compensar gradientes de fundo e pode propor recortes por GrabCut. O editor exibe a área sugerida e permite ativá-la, recusá-la ou substituí-la por foto. Propostas por GrabCut começam desativadas.

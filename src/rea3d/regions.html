@@ -14,6 +14,10 @@ select{flex:1;min-width:0}button{cursor:pointer}button:disabled{opacity:.45}#sav
 #exclude[aria-pressed=true]{background:#ff9984}p,li{font-size:14px;color:#c2d4e1}canvas{touch-action:none;cursor:crosshair;max-width:100%;max-height:58vh;display:block;margin:12px auto}
 label{display:block;margin-top:12px}#group{width:100%}#status{color:#ffd18a}#actions{padding-left:20px}
 @media(max-width:720px){main{grid-template-columns:100%}canvas{max-height:43vh}body{padding:10px}section,aside{padding:10px}}
+#suggestions{margin:12px 0;border-top:1px solid #426173;padding-top:10px}
+#suggestions select{width:100%;margin:6px 0}
+#suggestions button{font-size:14px}
+#suggestions strong{color:#ffdb70}
 </style>
 <header><h1>REA-3D · Delimitar peças</h1><button id="save">Salvar regiões</button></header>
 <p>Arquivo privado. Confira a sugestão azul ou arraste para substituí-la por uma caixa verde. Exclua interferências em vermelho. Salve antes de fechar.</p>
@@ -28,6 +32,12 @@ label{display:block;margin-top:12px}#group{width:100%}#status{color:#ffd18a}#act
 <label><input type="checkbox" id="use"> Usar esta sugestão na comparação</label>
 </div>
 <div id="status" role="status"></div>
+<div id="suggestions" hidden>
+<strong>Detecções para revisar</strong>
+<select id="choice" aria-label="Detecção em destaque"></select>
+<div class="tools"><button id="pick">Usar como peça</button><button id="omit">Excluir caixa</button><button id="hideBox">Ocultar caixa</button></div>
+<p>O amarelo é uma sugestão. A pontuação do detector não mede precisão. Excluir uma caixa pode ocultar parte da peça.</p>
+</div>
 </section>
 <aside>
 <h2>Ajustes desta foto</h2>
@@ -45,6 +55,8 @@ label{display:block;margin-top:12px}#group{width:100%}#status{color:#ffd18a}#act
 const [selection, photos, plan] = __DATA__;
 const el=id=>document.getElementById(id), canvas=el('area'), ctx=canvas.getContext('2d');
 const flags={
+  check_context:'Confira se a seleção corresponde ao alvo solicitado. Pode haver objetos do ambiente.',
+
   complex_scene:'Fundo complexo. Verifique se a seleção incluiu o apoio ou cortou a peça.',
   multiple_regions:'Há áreas separadas. Confira se pertencem ao mesmo objeto.',
   touches_frame:'A seleção toca a borda. Confira a parte que pode estar cortada.',
@@ -71,6 +83,10 @@ function draw(){
     }
     drawBox(entry.target,'#39ffb6');
     for(const box of entry.exclude)drawBox(box,'#ff5c4a');
+    if(!el('suggestions').hidden && el('hideBox').getAttribute('aria-pressed')!=='true'){
+      const suggestion=photos[index].suggestions[el('choice').selectedIndex];
+      if(suggestion)drawBox(suggestion.box,'#ffdc58');
+    }
     if(drag)drawBox(drag.box,mode==='target'?'#39ffb6':'#ff5c4a');
   }
   el('undo').disabled=!historyByPhoto[index].length;
@@ -88,6 +104,13 @@ function tool(next){
 function show(i){
   index=i;drag=null;el('photos').selectedIndex=i;
   const photo=photos[i], entry=current();
+  el('suggestions').hidden=!photo.suggestions.length;
+  el('choice').replaceChildren();
+  photo.suggestions.forEach((s,n)=>{
+    const support=s.source==='reference'?s.inliers+' pontos':s.source==='mediapipe'?'21 marcos':s.score.toFixed(2).replace('.',',');
+    el('choice').add(new Option((s.requested?'Alvo · ':'')+s.label+' · '+support,n));
+  });
+  toggleBox(false);
   el('prev').disabled=i===0;el('next').disabled=i===photos.length-1;
   el('name').textContent=photo.path;
   el('flags').textContent=photo.flags.map(x=>flags[x]).join(' ')||'Confira se a máscara candidata corresponde à peça.';
@@ -122,12 +145,28 @@ canvas.onpointerup=e=>{
   if(!drag||drag.id!==e.pointerId)return;
   move(e);const box=drag.box;drag=null;
   if(box[2]-box[0]>.003&&box[3]-box[1]>.003){
-    const item=current();
-    historyByPhoto[index].push({target:item.target,exclude:item.exclude.slice()});
-    if(mode==='target')item.target=box;else item.exclude.push(box);
+    commitBox(box, mode);
   }
   draw();
 };
+function commitBox(box, kind){
+  const item=current();
+  historyByPhoto[index].push({target:item.target,exclude:item.exclude.slice()});
+  if(kind==='target')item.target=box;else item.exclude.push(box);
+  toggleBox(true);
+}
+function toggleBox(hide){
+  el('hideBox').setAttribute('aria-pressed',String(hide));
+  el('hideBox').textContent=hide?'Mostrar caixa':'Ocultar caixa';
+}
+el('choice').onchange=()=>{toggleBox(false);draw()};
+el('hideBox').onclick=()=>{toggleBox(el('hideBox').getAttribute('aria-pressed')!=='true');draw()};
+for(const [id,kind] of [['pick','target'],['omit','exclude']]){
+  el(id).onclick=()=>{
+    commitBox(photos[index].suggestions[el('choice').selectedIndex].box,kind);
+    draw();
+  };
+}
 el('undo').onclick=()=>{Object.assign(current(),historyByPhoto[index].pop());draw()};
 el('preview').onchange=draw;
 el('use').onchange=e=>{current().allow_auto=e.target.checked;draw()};
