@@ -1,0 +1,190 @@
+"""Rule-based Portuguese intake and optional, local target selection."""
+import base64
+from importlib.resources import files
+from io import BytesIO
+import json
+from pathlib import Path
+import re
+import unicodedata
+
+from . import __version__
+
+GOALS = {
+    "visual": (r"visual\w*|3d|render\w*|aparencia|model\w*", "Descreva as faces visíveis e marque as ocultas como desconhecidas."),
+    "assembly": (r"mont\w*|desmont\w*|encaix\w*|articul\w*|movimento|gira\w*", "Separe peças e poses. Verifique cada interface em vistas complementares."),
+    "modification": (r"adicion\w*|adaptar|retrofit|modific\w*|incluir|acrescent\w*", "Mantenha a alteração proposta em uma variante separada da peça original."),
+    "dimensions": (r"medir|medidas?|dimens\w*|tamanho|escala real|largura|altura", "Vincule cada cota à fonte, ao plano e à incerteza."),
+    "fabrication": (r"fabric\w*|imprim\w*|impressao|usin\w*|prototipo", "Exija cotas críticas, tolerâncias e controle independente antes de fabricar."),
+}
+
+
+def intake(request, goal, no_recapture, count):
+    # Hints only. Never turn text into an observed dimension or object label.
+    text = unicodedata.normalize("NFKD", request.casefold()).encode("ascii", "ignore").decode()
+    positive = re.sub(r"\b(?:nao(?:\s+(?:quero|preciso|desejo|gostaria))?|sem|nem)\b.*?(?=\b(?:mas|porem|quero|preciso|desejo|gostaria)\b|[,.;!?\n]|$)", " ", text)
+    hints = [k for k, (pattern, _) in GOALS.items() if re.search(rf"\b(?:{pattern})\b", positive)]
+    goals = [goal] if goal != "auto" else hints or ["visual"]
+    limited = no_recapture or bool(re.search(
+        r"\b(?:sem (?:novas|mais) fotos|(?:so|apenas) (?:estas|essas|as) (?:imagens|fotos)|"
+        r"nao (?:posso|consigo|da|sera possivel|tenho como|vou conseguir).{0,48}(?:fotograf|fotos|recaptur))", text))
+    measurements = re.findall(r"\b\d+(?:[.,]\d+)?\s*(?:mm|cm|m|pol)\b", text)
+    clutter = bool(re.search(r"\b(?:mao|maos|dedos?|estamp\w*|oclus\w*|cobrindo|fundo confuso)\b", positive))
+    actions = [GOALS[g][1] for g in goals]
+    if measurements:
+        actions.append("Confira unidade e origem de cada valor mencionado. O texto pode conter exemplos ou negações.")
+    if clutter:
+        actions.append("Delimite o alvo e exclua interferências. Não complete a área coberta por simetria sem identificá-la como hipótese.")
+    if not count:
+        actions.append("Organize os relatos e separe componentes existentes de modificações propostas. Não há análise visual.")
+    elif count == 1:
+        actions.append("Use a vista isolada como referência 2D. Não há triangulação.")
+    else:
+        actions.append("Revise os pontos sobre o alvo antes de associar vistas.")
+    if limited:
+        actions.append("Use apenas o acervo disponível. Registre lacunas sem exigir recaptura.")
+    question = None
+    if goal == "auto" and not hints:
+        question = "Qual peça e qual resultado você quer priorizar?"
+    elif ("dimensions" in goals or "fabrication" in goals) and not measurements:
+        question = "Há alguma medida verificável já disponível para a região de interesse?"
+    elif count == 1 and not limited and "assembly" in goals:
+        question = "Existe outra vista da interface de encaixe?"
+    return {"mode": ("mixed" if request.strip() else "photos") if count else "text",
+            "unique_photos": count, "goals": goals, "goal_hints": hints,
+            "goal_source": "explicit" if goal != "auto" else "keywords" if hints else "default",
+            "measurement_mentions": measurements, "scale_verified": False,
+            "possible_obstruction_reported": clutter, "existing_only": limited,
+            "actions": actions, "question": question}
+
+
+def photo_policy(details):
+    q = details["quality"]
+    flags = []
+    if q["mean_luminance_0_255"] < 80:
+        flags.append("dark")
+    if q["luminance_stddev"] < 32:
+        flags.append("low_contrast")
+    if q["dark_pixel_fraction_le_5"] > .05 or q["bright_pixel_fraction_ge_250"] > .05:
+        flags.append("extreme_pixels")
+    if (q["laplacian_variance"] or 0) < 20:
+        flags.append("weak_detail")
+    if details["mask"]["status"] != "candidate":
+        flags.append("needs_target")
+    enhance = bool({"dark", "low_contrast"}.intersection(flags)) and "weak_detail" not in flags
+    return flags, enhance
+
+
+def adapt(source, output, request="", goal="auto", no_recapture=False):
+    output = Path(output)
+    if source is None and not request.strip():
+        raise ValueError("provide photos or --request")
+    records, previews, regions, seen = [], [], {}, {}
+    paths = []
+    if source is not None:
+        from PIL import Image
+        from .vision import _inputs, analyze_image
+        paths, root = _inputs(Path(source))
+        if output.resolve().is_relative_to(root.resolve()):
+            raise ValueError("output directory must be outside the input directory")
+    output.mkdir(parents=True, exist_ok=False)
+    for path in paths:
+        name = path.relative_to(root).as_posix()
+        record = {"path": name}
+        records.append(record)
+        try:
+            details, _, rgb = analyze_image(path, "auto", 35, 1024)
+        except (OSError, SyntaxError, ValueError, TypeError, OverflowError,
+                KeyError, IndexError, Image.DecompressionBombError) as exc:
+            record.update(status="error", error_type=type(exc).__name__)
+            continue
+        digest = details["sha256"]
+        if digest in seen:
+            record.update(status="duplicate", duplicate_of=seen[digest])
+            continue
+        seen[digest] = name
+        flags, enhance = photo_policy(details)
+        record.update(status="ok", flags=flags, **details)
+        regions[name] = {"sha256": digest, "target": None, "exclude": [],
+                         "group": "", "clahe": enhance, "allow_auto": "needs_target" not in flags}
+        preview = Image.fromarray(rgb)
+        preview.thumbnail((768, 768))
+        buf = BytesIO()
+        preview.save(buf, format="JPEG", quality=85)
+        previews.append({"path": name, "flags": flags,
+                         "src": "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()})
+    plan = intake(request, goal, no_recapture, len(regions))
+    if source is not None and not regions:
+        plan["mode"] = "no_readable_photos"
+        plan["actions"] = ["Confira os formatos e os arquivos com erro antes de interpretar as imagens."]
+    if plan["possible_obstruction_reported"]:
+        for record in records:
+            if record["status"] == "ok" and "needs_target" not in record["flags"]:
+                record["flags"].append("needs_target")
+    if any("needs_target" in r.get("flags", []) for r in records):
+        plan["actions"].append("Abra regions.html e marque as peças sem máscara confiável antes de comparar.")
+    if any("extreme_pixels" in r.get("flags", []) for r in records):
+        plan["actions"].append("Confira sombras e reflexos em outras vistas disponíveis. Contraste não recupera detalhes perdidos.")
+    if any("weak_detail" in r.get("flags", []) for r in records):
+        plan["actions"].append("Use as vistas com pouco detalhe como contexto e evite extrair cotas de bordas incertas.")
+    report = {"pipeline": "rea3d.vision.adapt", "software": __version__, "plan": plan,
+              "images": records, "incomplete": any(r["status"] == "error" for r in records)}
+    (output / "adapt-report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf8")
+    if regions:
+        selection = {"version": 1, "manual_only": plan["possible_obstruction_reported"], "images": regions}
+        (output / "regions.json").write_text(json.dumps(selection, indent=2), encoding="utf8")
+        template = files("rea3d").joinpath("regions.html").read_text(encoding="utf8")
+        payload = json.dumps([selection, previews, plan]).replace("<", r"\u003c")
+        (output / "regions.html").write_text(template.replace("__DATA__", payload), encoding="utf8")
+    return report
+
+
+def _valid_box(box):
+    return (isinstance(box, list) and len(box) == 4
+            and all(type(x) in (float, int) and 0 <= x <= 1 for x in box)
+            and box[0] < box[2] and box[1] < box[3])
+
+
+def load_regions(path, names):
+    from .cli import unique_object
+    data = json.loads(Path(path).read_text(encoding="utf8"), object_pairs_hook=unique_object)
+    if (not isinstance(data, dict) or type(data.get("version")) is not int or data["version"] != 1
+            or type(data.get("manual_only")) is not bool or not isinstance(data.get("images"), dict)
+            or not data["images"] or not data["images"].keys() <= names):
+        raise ValueError("invalid regions file or unknown photo")
+    for name, item in data["images"].items():
+        if (not isinstance(item, dict) or set(item) != {"target", "exclude", "group", "clahe", "sha256", "allow_auto"}
+                or not isinstance(item["sha256"], str) or not isinstance(item["group"], str)
+                or type(item["allow_auto"]) is not bool
+                or type(item["clahe"]) is not bool or not isinstance(item["exclude"], list)
+                or not all(_valid_box(b) for b in item["exclude"])
+                or (item["target"] is not None and not _valid_box(item["target"]))):
+            raise ValueError(f"invalid region for {name}")
+    return data
+
+
+def prepare(rgb, candidate, item, manual_only):
+    import cv2
+    import numpy as np
+
+    h, w = rgb.shape[:2]
+
+    def area(box):
+        x, y, u, v = box
+        return np.s_[round(y*h):round(v*h), round(x*w):round(u*w)]
+
+    mask = np.zeros((h, w), np.uint8)
+    if item["target"]:
+        mask[area(item["target"])] = 255
+        method = "manual"
+    elif candidate is not None and not manual_only and item["allow_auto"]:
+        mask[candidate] = 255
+        method = "candidate"
+    else:
+        return rgb, mask, "unlocalized"
+    for box in item["exclude"]:
+        mask[area(box)] = 0
+    if item["clahe"] and min(h, w) >= 32:
+        lab = cv2.cvtColor(rgb, cv2.COLOR_RGB2LAB)
+        lab[:, :, 0] = cv2.createCLAHE(clipLimit=2, tileGridSize=(8, 8)).apply(lab[:, :, 0])
+        rgb = cv2.cvtColor(lab, cv2.COLOR_LAB2RGB)
+    return rgb, mask, method if mask.any() else "empty"

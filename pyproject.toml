@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "rea3d"
-version = "0.2.2"
+version = "0.2.3"
 description = "Evidence-first reverse engineering manifests and photo inspection"
 requires-python = ">=3.10"
 license = {text = "MIT"}
@@ -21,4 +21,4 @@ rea3d = "rea3d.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-rea3d = ["review.html"]
+rea3d = ["review.html", "regions.html"]

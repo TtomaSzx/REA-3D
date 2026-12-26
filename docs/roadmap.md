@@ -5,7 +5,8 @@
 - v0.2.0 — REA Vision: aquisição local, hash, metadados ópticos, orientação EXIF, métricas de imagem e máscaras candidatas por heurística.
 - v0.2.1 — SIFT, ORB, RANSAC, comparação de vistas e grafo de ligações candidatas.
 - v0.2.2 — revisão visual offline das correspondências e exportação de pareceres.
-- v0.2.x — segmentação avançada e avaliação em fotografias autorizadas.
+- v0.2.3 — triagem do pedido em português, editor offline de regiões, ajuste local de contraste e comparação por grupos.
+- v0.2.x — segmentação semântica e avaliação com dados anotados, incluindo oclusões e diversidade de ambientes.
 - v0.3: integração experimental SfM/MVS e exportação de nuvem de pontos.
 - v0.4: reconstrução de mesh e abordagem CAD híbrida.
 - v0.5: montagem, juntas e visualizador interativo.

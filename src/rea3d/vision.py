@@ -137,6 +137,8 @@ def analyze_image(path, mask_mode, threshold, max_side):
             composite = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
             composite.alpha_composite(rgba)
             rgb = np.asarray(composite.convert("RGB"))
+            if mask_mode == "auto":
+                mask_mode = "alpha" if has_transparency else "border"
             candidate, mask = _mask(rgba, rgb, mask_mode, threshold, has_transparency)
             return {
                 "sha256": digest.hexdigest(), "format": image_format,

@@ -2,6 +2,12 @@
 
 Use o [guia de atualização](README.md#atualizar) para acompanhar a branch `main`. As versões abaixo identificam o código do pacote. Os links apontam para os commits correspondentes. O Master Prompt tem versionamento próprio.
 
+## 0.2.3
+
+- `vision adapt` aceita texto, fotos ou ambos. O editor privado permite marcar a peça, excluir interferências e separar poses. `vision match --regions` aplica essas escolhas na detecção.
+- **Ao atualizar da 0.2.2**, siga [Atualizar](README.md#atualizar). Os comandos existentes seguem disponíveis. Gere um plano novo para usar o [fluxo adaptativo](docs/adaptive-intake.md). Nenhuma migração de manifesto é necessária.
+- O Master Prompt v1.6 diferencia pedidos curtos, descrições detalhadas, contradições, oclusões e restrições de recaptura.
+
 ## 0.2.2
 
 - `rea3d vision review` cria um HTML offline com fotos lado a lado, pontos, zoom, grade, grafo e comparação de SIFT e ORB. Os pareceres podem ser exportados em JSON.

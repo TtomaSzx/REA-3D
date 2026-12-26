@@ -1,6 +1,8 @@
-# REA Vision — v0.2.2
+# REA Vision — v0.2.3
 
 Primeira implementação computacional do REA-3D. Este módulo trabalha localmente sobre arquivos de imagem, sem enviar fotografias para serviços externos. Não produz malhas, nuvens de pontos, poses, medidas reais ou probabilidades de sucesso.
+
+Para adaptar a análise ao texto, à iluminação e às regiões visíveis da peça, consulte [entrada adaptativa e editor offline](adaptive-intake.md).
 
 ## Instalação e execução
 

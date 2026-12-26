@@ -12,6 +12,60 @@ from playwright.sync_api import sync_playwright
 
 
 class BrowserReview(unittest.TestCase):
+    def test_target_editor(self):
+        with tempfile.TemporaryDirectory() as folder, sync_playwright() as playwright:
+            root = Path(folder)
+            photos = root / "photos"
+            subprocess.run([sys.executable, "examples/vision-synthetic/matching.py", photos], check=True)
+            out = root / "plan"
+            subprocess.run(["rea3d", "vision", "adapt", photos, "--request", "mãos",
+                            "--output", out], check=True)
+            browser = playwright.chromium.launch(executable_path=os.environ.get("REA_CHROME"))
+            for width in (1280, 390):
+                with self.subTest(width=width):
+                    page = browser.new_page(viewport={"width": width, "height": 850},
+                                            offline=True, has_touch=True)
+                    errors, requests = [], []
+                    page.on("pageerror", lambda e: errors.append(str(e)))
+                    page.on("request", lambda r: requests.append(r.url))
+                    page.goto((out / "regions.html").as_uri())
+                    page.wait_for_function("document.querySelector('canvas').width===640")
+                    self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=innerWidth"))
+                    page.fill("#group", "base")
+                    box = page.locator("#area").bounding_box()
+
+                    def drag(start, end):
+                        page.mouse.move(box["x"] + start*box["width"], box["y"] + start*box["height"])
+                        page.mouse.down()
+                        page.mouse.move(box["x"] + end*box["width"], box["y"] + end*box["height"])
+                        page.mouse.up()
+
+                    drag(.9, .1)
+                    page.tap("#exclude")
+                    drag(.2, .3)
+                    page.click("#undo")
+                    drag(.5, .6)
+                    page.click("#next")
+                    page.click("#prev")
+                    self.assertEqual(page.input_value("#group"), "base")
+                    with page.expect_download() as download:
+                        page.click("#save")
+                    regions = root / f"boxes-{width}.json"
+                    download.value.save_as(regions)
+                    data = json.loads(regions.read_text())
+                    first = next(iter(data["images"].values()))
+                    for value, expected in zip(first["target"], [.1, .1, .9, .9]):
+                        self.assertAlmostEqual(value, expected, delta=.01)
+                    self.assertEqual(len(first["exclude"]), 1)
+                    self.assertAlmostEqual(first["exclude"][0][0], .5, delta=.01)
+                    self.assertTrue(data["manual_only"])
+                    self.assertFalse(any(url.startswith("http") for url in requests))
+                    self.assertEqual(errors, [])
+                    subprocess.run(["rea3d", "vision", "match", photos, "--regions", regions,
+                                    "--output", root / str(width)], check=True)
+                    page.close()
+            browser.close()
+
     def test_private_review(self):
         with tempfile.TemporaryDirectory() as folder, sync_playwright() as playwright:
             root = Path(folder)

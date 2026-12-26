@@ -205,6 +205,15 @@ def main(argv=None):
         sub.add_parser(cmd).add_argument("manifest", type=Path)
     vision = sub.add_parser("vision", help="inspect photos locally (optional vision extra)")
     vision_sub = vision.add_subparsers(dest="vision_command", required=True)
+    from rea3d.adaptive import GOALS
+    adaptive = vision_sub.add_parser("adapt", help="plan from Portuguese text and/or photos")
+    adaptive.add_argument("input", type=Path, nargs="?")
+    adaptive.add_argument("--output", required=True, type=Path)
+    context = adaptive.add_mutually_exclusive_group()
+    context.add_argument("--request", default="")
+    context.add_argument("--request-file", type=Path, help="private UTF-8 text")
+    adaptive.add_argument("--goal", choices=["auto", *GOALS], default="auto")
+    adaptive.add_argument("--no-recapture", action="store_true")
     scan_cmd = vision_sub.add_parser("scan")
     scan_cmd.add_argument("input", type=Path)
     scan_cmd.add_argument("--output", required=True, type=Path)
@@ -216,6 +225,7 @@ def main(argv=None):
     match.add_argument("--output", required=True, type=Path)
     match.add_argument("--detector", choices=("sift", "orb"), default="sift")
     match.add_argument("--max-side", type=int, default=1024)
+    match.add_argument("--regions", type=Path, help="private regions JSON from vision adapt")
     match.add_argument("--window", type=int, help="compare only the next N unique images")
     review = vision_sub.add_parser("review", help="create a private offline HTML with photo previews")
     review.add_argument("input", type=Path, help="original image directory")
@@ -226,6 +236,21 @@ def main(argv=None):
     try:
         if args.command == "vision":
             try:
+                if args.vision_command == "adapt":
+                    from rea3d.adaptive import adapt
+                    if args.request_file:
+                        args.request = args.request_file.read_text(encoding="utf8")
+                    report = adapt(args.input, args.output, args.request, args.goal, args.no_recapture)
+                    plan = report["plan"]
+                    print(f"Fotos únicas: {plan['unique_photos']} | Objetivos: {', '.join(plan['goals'])}")
+                    for action in plan["actions"]:
+                        print(action)
+                    if plan["question"]:
+                        print(plan["question"])
+                    print(args.output / "adapt-report.json")
+                    if plan["unique_photos"]:
+                        print("Editor privado com prévias:", args.output / "regions.html")
+                    return int(report["incomplete"])
                 if args.vision_command == "review":
                     from rea3d.review import build_review
                     build_review(args.input, args.report, args.output, args.compare)
@@ -234,7 +259,12 @@ def main(argv=None):
                 if args.vision_command == "match":
                     from rea3d.matching import match_directory
                     report = match_directory(args.input, args.output, args.detector,
-                                             args.max_side, args.window)
+                                             args.max_side, args.window, args.regions)
+                    if args.regions:
+                        print("Fotos sem região utilizável:", report["unlocalized"])
+                        if not report["graph"]["edges"]:
+                            print("Sem ligações candidatas. Confira grupos, marcações e detalhes comuns. "
+                                  "Preserve vistas isoladas para análise visual.")
                     print(f"Pairs: {len(report['pairs'])} | links: {len(report['graph']['edges'])}")
                     print(args.output / "match-report.json")
                     return int(report["incomplete"])

@@ -16,11 +16,11 @@ MIN_FRACTION = 0.35
 MIN_AREA = 0.02
 
 
-def _features(rgb, detector):
+def _features(rgb, detector, mask=None):
     gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
     if min(gray.shape) < 32:
         return np.empty((0, 2), np.float32), None
-    keys, descriptors = detector.detectAndCompute(gray, None)
+    keys, descriptors = detector.detectAndCompute(gray, mask)
     points = np.asarray([k.pt for k in keys[:LIMIT]], np.float32).reshape(-1, 2)
     return points, descriptors[:LIMIT] if descriptors is not None else None
 
@@ -141,7 +141,7 @@ def _graph(nodes, pairs):
             "isolated": [n for n in nodes if not neighbors[n]]}
 
 
-def match_directory(source, output, detector="sift", max_side=1024, window=None):
+def match_directory(source, output, detector="sift", max_side=1024, window=None, regions=None):
     source, output = Path(source), Path(output)
     if detector not in ("sift", "orb") or not 64 <= max_side <= 2048:
         raise ValueError("choose sift or orb and a max-side from 64 to 2048")
@@ -152,6 +152,9 @@ def match_directory(source, output, detector="sift", max_side=1024, window=None)
         raise ValueError("matching requires at least two images")
     if output.resolve().is_relative_to(root.resolve()):
         raise ValueError("output directory must be outside the input directory")
+    if regions is not None:
+        from .adaptive import load_regions, prepare
+        selection = load_regions(regions, {p.relative_to(root).as_posix() for p in paths})
     output.mkdir(parents=True, exist_ok=False)
     if detector == "sift":
         extractor, norm = cv2.SIFT_create(nfeatures=LIMIT), cv2.NORM_L2
@@ -165,7 +168,7 @@ def match_directory(source, output, detector="sift", max_side=1024, window=None)
         record = {"id": key, "path": path.relative_to(root).as_posix()}
         images.append(record)
         try:
-            details, _, rgb = analyze_image(path, "none", 35, max_side)
+            details, candidate, rgb = analyze_image(path, "auto" if regions else "none", 35, max_side)
             digest = details["sha256"]
             size = details["analysis_size_px"]
             record.update(sha256=digest, analysis_size_px=size,
@@ -173,7 +176,17 @@ def match_directory(source, output, detector="sift", max_side=1024, window=None)
             if digest in seen:
                 record.update(status="duplicate", duplicate_of=seen[digest])
                 continue
-            current = _features(rgb, extractor)
+            mask, group = None, ""
+            if regions:
+                item = selection["images"].get(record["path"])
+                if not item or item["sha256"] != digest:
+                    record.update(status="error", error_type="missing_or_changed_region")
+                    failed = True
+                    continue
+                group = item["group"].strip()
+                rgb, mask, method = prepare(rgb, candidate, item, selection["manual_only"])
+                record.update(region=method, selection=item, active_fraction=float(mask.mean()/255))
+            current = _features(rgb, extractor, mask)
         except (OSError, ValueError, SyntaxError, OverflowError, TypeError, KeyError,
                 IndexError, Image.DecompressionBombError, cv2.error) as exc:
             record.update(status="error", error_type=type(exc).__name__)
@@ -182,7 +195,9 @@ def match_directory(source, output, detector="sift", max_side=1024, window=None)
         seen[digest] = key
         record.update(status="ok", keypoints=len(current[0]))
         nodes.append(key)
-        for other, prior, prior_size in active:
+        for other, prior, prior_size, prior_group in active:
+            if group != prior_group:
+                continue
             pair = {"images": [other, key]}
             try:
                 matches = _compare(prior, current, norm)
@@ -194,7 +209,7 @@ def match_directory(source, output, detector="sift", max_side=1024, window=None)
                 pair.update(status="error", reason="geometry_or_matching_error")
                 failed = True
             pairs.append(pair)
-        active.append((key, current, size))
+        active.append((key, current, size, group))
     report = {"report_version": "1.0", "pipeline": "rea3d.vision.match",
               "software": {"rea3d": __version__, "opencv": cv2.__version__, "numpy": np.__version__},
               "settings": {"detector": detector, "max_side": max_side, "window": window,
@@ -204,6 +219,10 @@ def match_directory(source, output, detector="sift", max_side=1024, window=None)
               "incomplete": failed or len(nodes) < 2,
               "limitations": ["Candidate links can follow the background.",
                               "Hull coverage is not physical overlap, depth or precision."]}
+    if regions:
+        report["settings"]["manual_only"] = selection["manual_only"]
+        report["unlocalized"] = sum(r.get("region") in ("empty", "unlocalized") for r in images)
+        report["limitations"].append("Masks constrain keypoint centers only. Inspect the original photos.")
     with (output / "match-report.json").open("x", encoding="utf-8") as handle:
         json.dump(report, handle, ensure_ascii=False, allow_nan=False, indent=2)
         handle.write("\n")
