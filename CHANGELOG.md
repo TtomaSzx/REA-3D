@@ -2,8 +2,11 @@
 
 Use o [guia de atualização](README.md#atualizar) para acompanhar a branch `main`. As versões abaixo identificam o código do pacote. Os links apontam para os commits correspondentes. O Master Prompt tem versionamento próprio.
 
-## Em revisão
+## 0.2.6
 
+- O [ensaio local](docs/evaluation.md) compara a posição dos pontos com e sem recorte. Rótulos opcionais permitem avaliar precisão, recall e F1 de sobreposição. Máscaras de referência independentes permitem calcular IoU.
+- Inclui dois cenários sintéticos e instruções para avaliar material privado. O Master Prompt v1.9 separa cobertura, localização e qualidade dos pares.
+- Para atualizar, siga [Atualizar](README.md#atualizar). O ensaio requer regiões com alvos marcados e aceita rótulos opcionais. Os demais fluxos continuam funcionando sem esses dados.
 - `vision scan` exige saída fora da pasta da foto individual, como no modo de diretório. Ao informar um arquivo individual, use o caminho original em vez de um link simbólico.
 - Arquivos e pastas novos do Vision têm permissões restritas em sistemas POSIX. Revise manualmente saídas antigas e downloads. Preserve os originais com EXIF em local privado.
 - O relatório de comparação acrescenta `coverage`. Gere novamente o HTML para visualizar pares ausentes em relatórios antigos. Não há migração de manifesto.

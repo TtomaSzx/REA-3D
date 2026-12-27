@@ -236,6 +236,15 @@ def main(argv=None):
     review.add_argument("--report", type=Path, required=True)
     review.add_argument("--compare", type=Path, help="second detector report")
     review.add_argument("--output", type=Path, required=True)
+    evaluation = vision_sub.add_parser("evaluate", help="compare full-frame and marked-region matches")
+    evaluation.add_argument("input", type=Path, help="original image directory")
+    evaluation.add_argument("--output", type=Path, required=True)
+    evaluation.add_argument("--regions", type=Path, required=True, help="reviewed target boxes from adapt")
+    evaluation.add_argument("--labels", type=Path, help="optional independent pair annotations")
+    evaluation.add_argument("--truth-masks", type=Path, help="optional independent 0/255 PNGs for IoU")
+    evaluation.add_argument("--detector", choices=("both", "sift", "orb"), default="both")
+    evaluation.add_argument("--max-side", type=int, default=1024)
+    evaluation.add_argument("--window", type=int)
     args = parser.parse_args(argv)
     try:
         if args.command == "vision":
@@ -266,6 +275,33 @@ def main(argv=None):
                         print(f"Máscaras candidatas: {routes['candidate']} | "
                               f"Revisar: {routes['review']} | Marcar: {routes['mark']}")
                         print("Editor privado com prévias:", args.output / "regions.html")
+                    return int(report["incomplete"])
+                if args.vision_command == "evaluate":
+                    from rea3d.evaluation import evaluate
+                    report = evaluate(args.input, args.output, args.regions, labels=args.labels,
+                                      truth_masks=args.truth_masks, detector=args.detector,
+                                      max_side=args.max_side, window=args.window)
+                    for method, result in report["detectors"].items():
+                        print(f"{method.upper()} | Pares avaliados nos dois modos: {result['evaluated_in_both']}")
+                        for mode, row in result["modes"].items():
+                            scores = row["overlap_scores"]
+                            title = "Quadro inteiro" if mode == "full" else "Região marcada"
+                            print(f"  {title} | Candidatos: {row['candidates']} | "
+                                  f"Todos os pontos fora: {row['all_outside']} | "
+                                  f"Pares rotulados avaliados: {scores['labelled']}")
+                            if scores["labelled"]:
+                                values = ["—" if scores[k] is None else f"{scores[k]:.3f}"
+                                          for k in ("precision", "recall", "f1")]
+                                print("  Precisão / recall / F1 de sobreposição:", " / ".join(values))
+                        if result["error_pairs"] or result["labels_without_comparison"]:
+                            print(f"  Pares com erro: {result['error_pairs']} | "
+                                  f"Rótulos sem comparação: {result['labels_without_comparison']}")
+                    if "segmentation" in report:
+                        seg = report["segmentation"]
+                        score = "—" if seg["mean_iou"] is None else f"{seg['mean_iou']:.3f}"
+                        print(f"IoU média: {score} | Máscaras avaliadas: {seg['evaluated']} | "
+                              f"Sem proposta: {seg['missing']}")
+                    print(args.output / "evaluation-report.json")
                     return int(report["incomplete"])
                 if args.vision_command == "review":
                     from rea3d.review import build_review

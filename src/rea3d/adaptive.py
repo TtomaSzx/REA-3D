@@ -282,11 +282,11 @@ def load_regions(path, names):
     return data
 
 
-def prepare(rgb, candidate, item, manual_only):
-    import cv2
+def region_mask(size, candidate, item, manual_only):
+    """Rasterize the same target and exclusions for matching and evaluation."""
     import numpy as np
 
-    h, w = rgb.shape[:2]
+    w, h = size
 
     def area(box):
         x, y, u, v = box
@@ -300,11 +300,18 @@ def prepare(rgb, candidate, item, manual_only):
         mask[candidate] = 255
         method = "candidate"
     else:
-        return rgb, mask, "unlocalized"
+        return mask, "unlocalized"
     for box in item["exclude"]:
         mask[area(box)] = 0
-    if item["clahe"] and min(h, w) >= 32:
+    return mask, method if mask.any() else "empty"
+
+
+def prepare(rgb, candidate, item, manual_only):
+    import cv2
+    h, w = rgb.shape[:2]
+    mask, method = region_mask((w, h), candidate, item, manual_only)
+    if method != "unlocalized" and item["clahe"] and min(h, w) >= 32:
         lab = cv2.cvtColor(rgb, cv2.COLOR_RGB2LAB)
         lab[:, :, 0] = cv2.createCLAHE(clipLimit=2, tileGridSize=(8, 8)).apply(lab[:, :, 0])
         rgb = cv2.cvtColor(lab, cv2.COLOR_LAB2RGB)
-    return rgb, mask, method if mask.any() else "empty"
+    return rgb, mask, method

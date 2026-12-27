@@ -142,22 +142,26 @@ def _graph(nodes, pairs):
             "isolated": [n for n in nodes if not neighbors[n]]}
 
 
-def match_directory(source, output, detector="sift", max_side=1024, window=None, regions=None):
+def pair_budget(count, window):
+    """Upper bound before decoding, deduplication and group filtering."""
+    if window is not None and window < 1:
+        raise ValueError("window must be positive")
+    width = min(count - 1, window or count)
+    upper = width * count - width * (width + 1) // 2
+    check_batch(count, upper)
+    return width, upper
+
+
+def match_directory(source, output, detector="sift", max_side=1024, window=None, regions=None, *, whole_frame=False):
     source, output = Path(source), Path(output)
     if detector not in ("sift", "orb") or not 64 <= max_side <= 2048:
         raise ValueError("choose sift or orb and a max-side from 64 to 2048")
-    if window is not None and window < 1:
-        raise ValueError("window must be positive")
     paths, root = _inputs(source)
     if len(paths) < 2:
         raise ValueError("matching requires at least two images")
     if output.resolve().is_relative_to(root.resolve()):
         raise ValueError("output directory must be outside the input directory")
-    # Upper bound before decoding, deduplication and group filtering.
-    count = len(paths)
-    width = min(count - 1, window or count)
-    upper = width * count - width * (width + 1) // 2
-    check_batch(count, upper)
+    width, upper = pair_budget(len(paths), window)
     mask_mode = "none"
     if regions is not None:
         from .adaptive import load_regions, prepare, unpack
@@ -200,6 +204,10 @@ def match_directory(source, output, detector="sift", max_side=1024, window=None,
                 record["mask_method"] = item.get("method") or details["mask"]["method"]
                 record.update(region=method, selection={k: v for k, v in item.items() if k != "mask"},
                               active_fraction=float(mask.mean()/255))
+                if whole_frame:
+                    # Keep grouping and contrast identical for the paired control.
+                    mask = None
+                    record.update(region="whole_frame", active_fraction=1.0)
             current = _features(rgb, extractor, mask)
         except (OSError, ValueError, SyntaxError, OverflowError, TypeError, KeyError,
                 IndexError, Image.DecompressionBombError, cv2.error) as exc:

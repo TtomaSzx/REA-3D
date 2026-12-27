@@ -1,4 +1,4 @@
-# REA Vision — v0.2.5
+# REA Vision — v0.2.6
 
 Primeira implementação computacional do REA-3D. Este módulo trabalha localmente sobre arquivos de imagem, sem enviar fotografias para serviços externos. Não produz malhas, nuvens de pontos, poses, medidas reais ou probabilidades de sucesso.
 
@@ -124,6 +124,10 @@ rea3d vision match captures/pair-demo --output artifacts/pair-demo
 ```
 
 O gerador cria uma textura A, uma transformação em perspectiva B e uma textura independente C. O resultado esperado é um par candidato A–B e C isolada. Contagens exatas podem variar entre versões. Este exemplo verifica a operação em condições controladas. A avaliação com capturas independentes de objetos físicos permanece pendente.
+
+## Avaliação por lote
+
+O comando [`vision evaluate`](evaluation.md) compara quadro inteiro e regiões marcadas, separa pontos externos e permite medir sobreposição entre vistas com anotações independentes.
 
 ## Revisão visual offline
 

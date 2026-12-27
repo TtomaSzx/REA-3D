@@ -1,6 +1,6 @@
 # Reconhecimento local por fotografia
 
-O REA-3D 0.2.5 oferece três recursos opcionais. A análise padrão continua funcionando sem eles. Cada foto é avaliada de forma independente. Você pode usar só o que fizer sentido no seu caso.
+O REA-3D 0.2.6 oferece três recursos opcionais. A análise padrão continua funcionando sem eles. Cada foto é avaliada de forma independente. Você pode usar só o que fizer sentido no seu caso.
 
 | Você tem | Opção | O que aparece no editor |
 | --- | --- | --- |
@@ -72,7 +72,8 @@ A comparação exige duas fotos distintas e a revisão exige ao menos um par ava
 Execute a [suíte principal](../README.md#testes) com Vision. Ela cobre categorias, sugestões inválidas, referência conhecida movida sobre outros fundos, imagens independentes, revisão e exportação. Para o ensaio adicional com os detectores reais, instale os recursos das seções 2 e 3. No ambiente de mãos com Python 3.12, use os exemplos incluídos em scikit-image.
 
 ```sh
-python -m pip install --no-deps scikit-image==0.26.0
+python -m pip install scikit-image==0.26.0
+python -m pip check
 python tests/recognition_smoke.py -v
 ```
 
