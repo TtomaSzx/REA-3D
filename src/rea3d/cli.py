@@ -218,6 +218,10 @@ def main(argv=None):
     adaptive.add_argument("--hands", action="store_true", help="detect possible hand regions with MediaPipe")
     adaptive.add_argument("--target", help="category in Portuguese or label for a reference crop")
     adaptive.add_argument("--reference", type=Path, help="isolated textured planar crop for SIFT")
+    segment_cmd = vision_sub.add_parser("segment", help="refine reviewed boxes into pixel masks offline")
+    segment_cmd.add_argument("input", type=Path)
+    segment_cmd.add_argument("--regions", type=Path, required=True, help="reviewed boxes from adapt")
+    segment_cmd.add_argument("--output", type=Path, required=True)
     scan_cmd = vision_sub.add_parser("scan")
     scan_cmd.add_argument("input", type=Path)
     scan_cmd.add_argument("--output", required=True, type=Path)
@@ -248,7 +252,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         if args.command == "vision":
-            if args.vision_command == "review" or (args.vision_command == "adapt" and args.input):
+            if args.vision_command in ("review", "segment") or (args.vision_command == "adapt" and args.input):
                 print("Atenção! O HTML inclui prévias e nomes de fotos. Use uma pasta privada.")
             if getattr(args, "input", None):
                 print("Preserve originais e EXIF em local privado. Compartilhe só cópias revisadas.")
@@ -276,6 +280,12 @@ def main(argv=None):
                               f"Revisar: {routes['review']} | Marcar: {routes['mark']}")
                         print("Editor privado com prévias:", args.output / "regions.html")
                     return int(report["incomplete"])
+                if args.vision_command == "segment":
+                    from rea3d.segmentation import segment
+                    report = segment(args.input, args.output, args.regions)
+                    print(f"Propostas: {report['candidates']} | Fotos únicas: {report['unique']}")
+                    print("Revise todas as fotos em", args.output / "pixels.html")
+                    return 0
                 if args.vision_command == "evaluate":
                     from rea3d.evaluation import evaluate
                     report = evaluate(args.input, args.output, args.regions, labels=args.labels,

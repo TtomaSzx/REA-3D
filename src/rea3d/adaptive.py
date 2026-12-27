@@ -262,13 +262,17 @@ def _valid_box(box):
 
 def load_regions(path, names):
     from .cli import unique_object
+    if Path(path).stat().st_size > 32 * 1024 * 1024:
+        raise ValueError("Arquivo de regiões acima de 32 MiB.")
     data = json.loads(Path(path).read_text(encoding="utf8"), object_pairs_hook=unique_object)
-    if (not isinstance(data, dict) or type(data.get("version")) is not int or data["version"] not in (1, 2)
+    if (not isinstance(data, dict) or type(data.get("version")) is not int or data["version"] not in (1, 2, 3)
             or type(data.get("manual_only")) is not bool or not isinstance(data.get("images"), dict)
             or not data["images"] or not data["images"].keys() <= names):
         raise ValueError("invalid regions file or unknown photo")
     fields = {"target", "exclude", "group", "clahe", "sha256", "allow_auto"}
-    if data["version"] == 2:
+    if data["version"] == 3:
+        fields.add("reviewed")
+    if data["version"] >= 2:
         fields.update(("mask", "method"))
     for name, item in data["images"].items():
         if (not isinstance(item, dict) or set(item) != fields
@@ -279,6 +283,17 @@ def load_regions(path, names):
                 or not all(_valid_box(b) for b in item["exclude"])
                 or (item["target"] is not None and not _valid_box(item["target"]))):
             raise ValueError(f"invalid region for {name}")
+        if data["version"] == 3:
+            packed = item["mask"]
+            if (item["reviewed"] is not True or item["method"] != "guided"
+                    or item["allow_auto"] or not data["manual_only"] or not item["target"]
+                    or not isinstance(packed, dict)):
+                raise ValueError(f"Revise os pixels de {name}.")
+            size = (packed.get("width"), packed.get("height"))
+            pixels = unpack(packed, size)
+            box, _ = region_mask(size, None, {**item, "method": "box"}, True)
+            if not pixels.any() or (pixels & (box == 0)).any():
+                raise ValueError(f"Máscara vazia ou fora da área permitida em {name}.")
     return data
 
 
@@ -296,6 +311,11 @@ def region_mask(size, candidate, item, manual_only):
     if item["target"]:
         mask[area(item["target"])] = 255
         method = "manual"
+        if item.get("method") == "guided":
+            if candidate is None:
+                candidate = unpack(item["mask"], size)
+            mask[~candidate] = 0
+            method = "pixels"
     elif candidate is not None and not manual_only and item["allow_auto"]:
         mask[candidate] = 255
         method = "candidate"

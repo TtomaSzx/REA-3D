@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>REA-3D · Revisar pixels</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:980px;padding:16px;color:#e6f2fa;background:#101920;font:16px/1.45 system-ui}
+header,nav,.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px}header{justify-content:space-between}
+h1{font-size:21px}main{background:#192831;padding:14px;border-radius:14px}p{color:#c7d9e2;font-size:14px}
+button,select{padding:10px;border-radius:8px;font:inherit;background:#243946;color:inherit;border:1px solid #456070;cursor:pointer}
+select{min-width:0;flex:1}button:disabled{opacity:.48;cursor:default}#save,button[aria-pressed=true]{background:#71e4c8;color:#102924}
+#erase[aria-pressed=true]{background:#ffab8e}canvas{display:block;max-width:100%;max-height:56vh;margin:auto;touch-action:none;cursor:crosshair}
+#view{margin:12px 0;background:#091014;overflow:auto;max-height:60vh;border-radius:8px}
+#view.zoom canvas{max-height:none;max-width:none}#status{color:#ffda8f;overflow-wrap:anywhere}input{accent-color:#71e4c8;vertical-align:middle}
+@media(max-width:540px){body{padding:8px}main{padding:10px}button{font-size:14px}}
+</style>
+<header><h1>REA-3D · Revisar pixels</h1><button id="save" disabled>Salvar máscaras</button></header>
+<p>Prévia privada. Mantenha em verde apenas a parte visível da peça. A região escurecida está bloqueada pelas caixas. Para alterá-la, volte ao editor de regiões.</p>
+<main>
+<nav><button id="prev" aria-label="Anterior">←</button><select id="photos" aria-label="Foto"></select><button id="next" aria-label="Seguinte">→</button></nav>
+<p id="status" role="status"></p>
+<div class="bar">
+<button id="add" aria-pressed="false">Incluir</button><button id="erase" aria-pressed="true">Apagar</button>
+<label>Pincel <input id="width" type="range" min="1" max="90" value="18"></label>
+<button id="undo">Desfazer</button><button id="fill">Preencher área</button><button id="clear">Limpar</button>
+</div>
+<div id="view"><canvas id="canvas" aria-label="Editar máscara"></canvas></div>
+<div class="bar"><label><input id="overlay" type="checkbox" checked> Máscara</label>
+<label><input id="zoom" type="checkbox"> Tamanho real</label>
+<label><input id="confirm" type="checkbox"> Revisei esta foto</label></div>
+<p id="progress" aria-live="polite"></p>
+</main>
+<p>Apague mãos, apoios e fundo. Inclua bordas perdidas. Confira os furos da peça. As marcações ficam na memória até fechar a página. Encerre a revisão de todas as fotos para baixar o JSON privado.</p>
+<script>
+'use strict';
+const [selection, photos] = __DATA__;
+const el=id=>document.getElementById(id), canvas=el('canvas'), ctx=canvas.getContext('2d');
+const layer=document.createElement('canvas'), paint=layer.getContext('2d');
+const messages={check_box:'Recorte próximo ao limite da caixa. Confira o fundo.',review:'Confira bordas, furos e interferências.',
+ insufficient_samples:'Poucas amostras de peça ou fundo.',low_contrast:'Contraste insuficiente.',
+ grabcut_failed:'O recorte falhou.',insufficient_foreground:'Sem área suficiente para uma proposta.'};
+let index=0, image=null, active=null, adding=false, mask, limit, historyStack=[];
+const item=()=>selection.images[photos[index].path];
+const decode=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+function encode(bytes){
+  let s='';
+  for(let i=0;i<bytes.length;i+=8192)s+=String.fromCharCode(...bytes.subarray(i,i+8192));
+  return btoa(s);
+}
+photos.forEach((p,i)=>el('photos').add(new Option((i+1)+' · '+p.path,i)));
+function controls(){
+  const count=photos.filter(p=>selection.images[p.path].reviewed).length;
+  el('progress').textContent=count+' de '+photos.length+' revisadas. '+(count===photos.length?'Pode salvar.':'Confirme cada foto.');
+  el('confirm').checked=item().reviewed;
+  el('confirm').disabled=!image.complete||!image.naturalWidth||!mask.some(Boolean)||!el('overlay').checked||!!active;
+  el('save').disabled=count!==photos.length||!!active;
+  el('undo').disabled=!historyStack.length;
+}
+function draw(){
+  if(!image.complete||!image.naturalWidth)return;
+  ctx.drawImage(image,0,0);
+  if(!el('overlay').checked)return;
+  const pixels=paint.createImageData(canvas.width,canvas.height), d=pixels.data;
+  for(let i=0;i<canvas.width*canvas.height;i++){
+    const bit=128>>(i&7), n=i>>3, k=4*i;
+    if(!(limit[n]&bit))d[k+3]=145;
+    else if(mask[n]&bit){d[k+1]=245;d[k+2]=178;d[k+3]=105;}
+  }
+  paint.putImageData(pixels,0,0);ctx.drawImage(layer,0,0);
+}
+function show(i){
+  active=null;historyStack=[];index=i;
+  el('photos').selectedIndex=i;el('prev').disabled=i===0;el('next').disabled=i===photos.length-1;
+  const p=photos[i], data=item().mask;
+  mask=decode(data.bits);limit=decode(p.limit);
+  canvas.width=layer.width=data.width;canvas.height=layer.height=data.height;
+  el('status').textContent=messages[p.reason]+(mask.some(Boolean)?'':' Desenhe a peça ou preencha a área e apague o excesso.');
+  el('overlay').checked=true;
+  const img=image=new Image();
+  img.onload=()=>{if(img===image){draw();controls()}};
+  img.src=p.src;controls();
+}
+function snapshot(){
+  historyStack.push(mask.slice());if(historyStack.length>15)historyStack.shift();
+}
+function commit(){
+  item().mask.bits=encode(mask);item().reviewed=false;el('overlay').checked=true;controls();draw();
+}
+function tool(include){
+  adding=include;el('add').setAttribute('aria-pressed',String(include));el('erase').setAttribute('aria-pressed',String(!include));
+}
+function stroke(e){
+  if(!active||e.pointerId!==active.id)return;
+  const rect=canvas.getBoundingClientRect(), w=canvas.width,h=canvas.height;
+  const x=Math.floor((e.clientX-rect.left)*w/rect.width),y=Math.floor((e.clientY-rect.top)*h/rect.height);
+  const r=Math.floor(Number(el('width').value)/2),dx=x-(active.x??x),dy=y-(active.y??y);
+  const steps=Math.max(1,Math.ceil(Math.hypot(dx,dy)/Math.max(1,r/2)));
+  for(let s=0;s<steps;s++){
+    const a=Math.round(x-dx*s/steps),b=Math.round(y-dy*s/steps);
+    for(let v=Math.max(0,b-r);v<=Math.min(h-1,b+r);v++){
+      for(let u=Math.max(0,a-r);u<=Math.min(w-1,a+r);u++){
+        if((u-a)**2+(v-b)**2>r*r)continue;
+        const n=v*w+u, k=n>>3, bit=128>>(n&7);
+        if(adding)mask[k]|=limit[k]&bit;else mask[k]&=~bit;
+      }
+    }
+  }
+  active.x=x;active.y=y;draw();
+}
+canvas.onpointerdown=e=>{
+  if(active||e.button!==0||!image.complete||!image.naturalWidth)return;
+  snapshot();canvas.setPointerCapture(e.pointerId);active={id:e.pointerId};
+  item().reviewed=false;el('overlay').checked=true;controls();stroke(e);
+};
+canvas.onpointermove=stroke;
+canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>{
+  if(!active||e.pointerId!==active.id)return;
+  if(e.type==='pointerup')stroke(e);
+  active=null;commit();
+};
+el('add').onclick=()=>tool(true);el('erase').onclick=()=>tool(false);
+el('fill').onclick=()=>{snapshot();mask=limit.slice();commit()};
+el('clear').onclick=()=>{snapshot();mask.fill(0);commit()};
+el('undo').onclick=()=>{if(historyStack.length){mask=historyStack.pop();commit()}};
+el('confirm').onchange=e=>{item().reviewed=e.target.checked;controls()};
+el('zoom').onchange=e=>el('view').classList.toggle('zoom',e.target.checked);
+el('overlay').onchange=()=>{draw();controls()};
+el('photos').onchange=e=>show(e.target.selectedIndex);
+el('prev').onclick=()=>show(index-1);el('next').onclick=()=>show(index+1);
+el('save').onclick=()=>{
+  const link=document.createElement('a');
+  link.href=URL.createObjectURL(new Blob([JSON.stringify(selection)],{type:'application/json'}));
+  link.download='pixels-reviewed.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),2000);
+};
+show(0);
+</script>
+</html>

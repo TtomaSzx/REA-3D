@@ -12,6 +12,66 @@ from playwright.sync_api import sync_playwright
 
 
 class BrowserReview(unittest.TestCase):
+    def test_pixel_review_offline(self):
+        from PIL import Image
+        from rea3d.adaptive import adapt, load_regions, unpack
+        from rea3d.matching import match_directory
+        with tempfile.TemporaryDirectory() as folder, sync_playwright() as playwright:
+            root = Path(folder)
+            photos = root / "photos"
+            photos.mkdir()
+            for i in range(2):
+                Image.new("RGB", (361, 241), (100+i, 100, 100)).save(photos/f"{i}.png")
+            adapt(photos, root/"plan")
+            regions = root/"plan/regions.json"
+            data = json.loads(regions.read_bytes())
+            for item in data["images"].values():
+                item.update(target=[.1,.1,.9,.9], exclude=[[.2,.2,.3,.3]])
+            regions.write_text(json.dumps(data))
+            subprocess.run(["rea3d","vision","segment",photos,"--regions",regions,
+                            "--output",root/"out"], check=True)
+            browser = playwright.chromium.launch(executable_path=os.environ.get("REA_CHROME"))
+            for width in (390,1280):
+                with self.subTest(width=width):
+                    page = browser.new_page(viewport={"width":width,"height":850},offline=True)
+                    page.set_default_timeout(5000)
+                    errors = []
+                    page.on("pageerror", lambda e: errors.append(str(e)))
+                    page.goto((root/"out/pixels.html").as_uri())
+                    page.wait_for_function("image.naturalWidth>0")
+                    self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=innerWidth"))
+                    self.assertTrue(page.is_disabled("#save"))
+                    self.assertTrue(page.is_disabled("#confirm"))
+                    page.click("#fill")
+                    page.check("#confirm")
+                    page.click("#canvas")
+                    self.assertFalse(page.is_checked("#confirm"))
+                    page.click("#undo")
+                    page.click("#canvas")
+                    page.check("#confirm")
+                    page.click("#next")
+                    page.wait_for_function("image.naturalWidth>0")
+                    page.click("#add")
+                    page.click("#canvas")
+                    page.check("#confirm")
+                    page.click("#prev")
+                    self.assertTrue(page.is_checked("#confirm"))
+                    with page.expect_download() as download:
+                        page.click("#save")
+                    path = root/f"pixels-{width}.json"
+                    download.value.save_as(path)
+                    reviewed = load_regions(path,set(data["images"]))
+                    masks = [unpack(r["mask"],(361,241)) for r in reviewed["images"].values()]
+                    self.assertFalse(masks[0][120,180])
+                    self.assertFalse(masks[0][60,90])
+                    self.assertTrue(masks[0][80,180])
+                    self.assertTrue(masks[1][120,180])
+                    report = match_directory(photos,root/str(width),regions=path)
+                    self.assertEqual([i["region"] for i in report["images"]],["pixels"]*2)
+                    self.assertEqual(errors,[])
+                    page.close()
+            browser.close()
+
     def test_named_reference_review(self):
         from PIL import Image
         import numpy as np

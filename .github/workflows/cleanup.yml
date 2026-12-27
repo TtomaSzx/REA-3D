@@ -1,0 +1,40 @@
+name: Limpar branch integrada
+on:
+  pull_request:
+    types: [closed]
+    branches: [main]
+permissions:
+  contents: write
+  pull-requests: read
+jobs:
+  cleanup:
+    if: github.event.pull_request.merged && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Remover apenas a ponta já incorporada à main
+        env:
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$BRANCH" in
+            feature/*|fix/*|docs/*|refactor/*) ;;
+            *) exit 0 ;;
+          esac
+          git check-ref-format "refs/heads/$BRANCH"
+          git merge-base --is-ancestor "$HEAD_SHA" HEAD || exit 0
+          ref="refs/heads/$BRANCH"
+          actual=$(git ls-remote --heads origin "$ref" | cut -f1)
+          [[ "$actual" == "$HEAD_SHA" ]] || exit 0
+          for role in head base; do
+            pending=$(gh pr list --state open "--$role" "$BRANCH" --json number --jq length)
+            [[ "$pending" == 0 ]] || exit 0
+          done
+          git push --force-with-lease="$ref:$HEAD_SHA" origin ":$ref"

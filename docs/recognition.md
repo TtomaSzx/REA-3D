@@ -1,6 +1,6 @@
 # Reconhecimento local por fotografia
 
-O REA-3D 0.2.6 oferece três recursos opcionais. A análise padrão continua funcionando sem eles. Cada foto é avaliada de forma independente. Você pode usar só o que fizer sentido no seu caso.
+O REA-3D oferece três recursos opcionais. A análise padrão continua funcionando sem eles. Cada foto é avaliada de forma independente. Você pode usar só o que fizer sentido no seu caso.
 
 | Você tem | Opção | O que aparece no editor |
 | --- | --- | --- |
