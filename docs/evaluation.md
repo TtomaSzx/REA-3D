@@ -2,7 +2,7 @@
 
 O comando `rea3d vision evaluate` ajuda a responder duas perguntas. Os pontos em comum ficam na peça ou no ambiente? Ao restringir a busca à peça, quantos pares com sobreposição deixam de ser encontrados?
 
-O programa executa duas comparações por detector. `full` usa o quadro inteiro e `marked` usa a caixa verde menos as exclusões vermelhas. Resolução, janela, grupos e ajuste de contraste permanecem iguais. Você recebe os relatórios de cada execução e um resumo. Esse é um ensaio de correspondência entre imagens. Ele não certifica identidade do objeto, pose, escala ou medidas.
+O programa executa duas comparações por detector. `full` usa o quadro inteiro e `marked` usa a caixa verde menos as exclusões vermelhas ou os pixels revisados no [editor](segmentation.md). O campo `selection` identifica `boxes` ou `reviewed_pixels`. Resolução, janela, grupos e ajuste de contraste permanecem iguais. Você recebe os relatórios de cada execução e um resumo. Esse é um ensaio de correspondência entre imagens. Ele não certifica identidade do objeto, pose, escala ou medidas.
 
 ## Reproduzir sem fotos particulares
 
@@ -73,7 +73,7 @@ Uma ligação candidata conta como previsão de sobreposição. Nos pares positi
 
 ### Comparar máscaras de forma independente
 
-`--truth-masks` é opcional. Ele avalia a proposta original do `adapt` preservada nas regiões v2. Para cada foto, forneça um PNG desenhado de forma independente, em cinza de 8 bits, com 255 no alvo visível e 0 no restante. Use a orientação e a resolução de análise do `adapt`, inclusive quando o ensaio usar outro `--max-side`. Para `vistas/a.jpg`, o arquivo esperado em uma pasta separada é `vistas/a.jpg.png`. Não use a proposta automática como referência.
+`--truth-masks` é opcional. Ele avalia a proposta original do `adapt` preservada nas regiões v2. Com regiões v3 a IoU avalia o recorte após a intervenção humana. Registre essa diferença ao comunicar o resultado. Para cada foto, forneça um PNG desenhado de forma independente, em cinza de 8 bits, com 255 no alvo visível e 0 no restante. Use a orientação e a resolução de análise do `adapt`, inclusive quando o ensaio usar outro `--max-side`. Para `vistas/a.jpg`, o arquivo esperado em uma pasta separada é `vistas/a.jpg.png`. Não use a proposta automática como referência.
 
 A IoU é a área da interseção dividida pela área da união. O resumo `segmentation` informa a média entre as propostas existentes, a quantidade avaliada e as ausências. Uma foto sem proposta recebe `no_proposal`. Confira essa contagem junto com a média. A caixa verde usada no ensaio de pontos não serve como máscara de referência para IoU.
 

@@ -1,12 +1,12 @@
 # REA-3D
 
-**[Instalar](#instalar) · [Atualizar](#atualizar) · [Testar sem fotos](#testar-sem-fotos) · [Avaliar resultados](docs/evaluation.md) · [Adaptar ao pedido](docs/adaptive-intake.md) · [Reconhecimento local](docs/recognition.md) · [Usar suas fotos](#usar-suas-fotos) · [Histórico de versões](CHANGELOG.md)**
+**[Instalar](#instalar) · [Atualizar](#atualizar) · [Testar sem fotos](#testar-sem-fotos) · [Avaliar resultados](docs/evaluation.md) · [Adaptar ao pedido](docs/adaptive-intake.md) · [Reconhecimento local](docs/recognition.md) · [Usar suas fotos](#usar-suas-fotos) · [Histórico de versões](CHANGELOG.md) · [Contribuir](CONTRIBUTING.md)**
 
-O **REA-3D** (Reverse Engineering Architecture 3D) ajuda a documentar objetos físicos e comparar fotografias para projetos de engenharia reversa. A **v0.2.6** combina o pedido em português com a inspeção de fotos, valida manifestos e permite revisar os pontos em comum entre imagens em um HTML interativo local. A reconstrução automática de malhas 3D ainda está no [roadmap](docs/roadmap.md).
+O **REA-3D** (Reverse Engineering Architecture 3D) ajuda a documentar objetos físicos e comparar fotografias para projetos de engenharia reversa. A **v0.2.7** combina o pedido em português com a inspeção de fotos, valida manifestos e permite revisar os pontos em comum entre imagens em um HTML interativo local. A reconstrução automática de malhas 3D ainda está no [roadmap](docs/roadmap.md).
 
-Quer usar apenas as instruções em um chat de IA? Abra o [Master Prompt v1.9](prompts/REA-3D-MASTER.md) e siga o [guia de uso do prompt](#use-o-prompt-em-um-agente-externo). Essa opção dispensa a instalação local.
+Quer usar apenas as instruções em um chat de IA? Abra o [Master Prompt v1.10](prompts/REA-3D-MASTER.md) e siga o [guia de uso do prompt](#use-o-prompt-em-um-agente-externo). Essa opção dispensa a instalação local.
 
-**Novo na v0.2.6.** Use [`vision evaluate`](docs/evaluation.md) para comparar o quadro inteiro com a região marcada e verificar se os pontos ficaram na peça. Há exemplos com fundo liso e estampado, sem necessidade de fotos particulares.
+**Novo na v0.2.7.** Use [`vision segment`](docs/segmentation.md) para recortar a peça por pixels e corrigir a seleção com um pincel no navegador, mesmo sem internet.
 
 O Vision permite [localizar uma peça por referência, procurar objetos comuns e sinalizar mãos](docs/recognition.md). Cada caixa pode ser aceita, corrigida ou ignorada. Os detectores são opcionais.
 
@@ -79,6 +79,8 @@ git log -1 --oneline
 rea3d validate examples/nimbo-110/project.json
 ```
 
+**Atualizando da v0.2.6?** Confira `rea3d vision segment --help`. Não há novas dependências. Reaproveite as caixas verdes já revisadas. O JSON de pixels v3 requer a CLI 0.2.7 ou superior. Os arquivos de regiões v1 e v2 continuam aceitos.
+
 **Atualizando da v0.2.5?** Rode `rea3d vision evaluate --help`. Não há dependências novas. O ensaio usa um alvo verde por vista única. Confira os [limites por lote](docs/vision.md#limites-de-lote) e mantenha a saída fora da pasta de capturas, mesmo ao analisar um único arquivo. As novas permissões de saída não alteram arquivos anteriores.
 
 **Atualizando da v0.2.4?** O Vision já permite usar `--reference`. Veja a [instalação opcional dos detectores](docs/recognition.md) para `--semantic` e `--hands`. Mantenha o ambiente de mãos separado e atualize-o com `python -m pip install -e ".[hands]"` em vez do extra Vision. As marcações anteriores continuam válidas.
@@ -121,6 +123,16 @@ rea3d vision match captures/meu-objeto --regions artifacts/plano-01/regions-edit
 ```
 
 O editor contém prévias privadas. A CLI usa palavras-chave e métricas de imagem. O usuário delimita a peça quando a máscara automática falha.
+
+### Recortar a peça por pixels
+
+Se a caixa incluir dedos, apoio ou fundo, use uma caixa verde por vista única e execute o comando abaixo.
+
+```sh
+rea3d vision segment captures/meu-objeto --regions artifacts/plano-01/regions-edited.json --output artifacts/recorte-01
+```
+
+Abra `artifacts/recorte-01/pixels.html`, corrija o verde com os pincéis e confirme cada foto. Salve `pixels-reviewed.json` em `artifacts/recorte-01/`. Use esse arquivo em `--regions` de `match` e `evaluate` para limitar os pontos à seleção final. O [guia do editor](docs/segmentation.md) cobre propostas incompletas e fotos sem proposta.
 
 ### Verificar se os pontos pertencem à peça
 
@@ -184,7 +196,7 @@ Execute `init` uma vez. Edite `project.json` com os dados revisados e repita `va
 4. Peça a análise das evidências e a seleção do método adequado.
 5. Solicite um inventário de evidências, hipóteses e um manifesto JSON; revise os dados e forneça novas referências. Se o agente tiver ferramentas 3D, peça a reconstrução como etapa separada.
 
-**O REA-3D v0.2.6 não gera modelos 3D nem exporta malhas.** Um agente externo com ferramentas pode executar as etapas disponíveis; um chat sem ferramentas deve limitar suas afirmações à análise que realmente consegue realizar. Nenhum dos dois deve declarar uma reconstrução ou teste que não executou.
+**O REA-3D v0.2.7 não gera modelos 3D nem exporta malhas.** Um agente externo com ferramentas pode executar as etapas disponíveis; um chat sem ferramentas deve limitar suas afirmações à análise que realmente consegue realizar. Nenhum dos dois deve declarar uma reconstrução ou teste que não executou.
 
 ![Fluxo conceitual REA-3D: fotografias, reconstrução, malha 3D e modelo de engenharia reversa](docs/images/rea3d-overview.webp)
 
@@ -233,7 +245,7 @@ Esta camada reúne imagens, vídeos, manuais, desenhos, especificações e medi�
 
 ### 2. REA Vision — análise computacional
 
-Transforma fotografias em informações úteis à reconstrução. A v0.2.6 calcula métricas de luminosidade e nitidez, metadados ópticos, hashes, orientação EXIF e máscaras candidatas. O fluxo adaptativo também trata variações suaves de luz no fundo e sugere recortes por GrabCut em cenas complexas. O comando `vision match` compara características locais com OpenCV e filtra os pares por consistência geométrica usando RANSAC. Correção de distorção e segmentação semântica permanecem planejadas.
+Transforma fotografias em informações úteis à reconstrução. A v0.2.7 calcula métricas de luminosidade e nitidez, metadados ópticos, hashes, orientação EXIF e máscaras candidatas. O fluxo adaptativo também trata variações suaves de luz no fundo e sugere recortes por GrabCut em cenas complexas. O comando `vision match` compara características locais com OpenCV e filtra os pares por consistência geométrica usando RANSAC. Correção de distorção e segmentação semântica permanecem planejadas.
 
 **Saídas atuais:** relatório JSON de imagens e máscaras PNG candidatas, quando solicitadas. Veja [REA Vision](docs/vision.md). A comparação produz um grafo de ligações candidatas e coordenadas correspondentes. O comando `vision review` gera um HTML local para revisar os pares e exportar um parecer em JSON. A estimação de poses permanece planejada.
 
@@ -284,7 +296,7 @@ Converte o resultado efetivamente produzido para o formato adequado à aplicaç�
 | STL | Prototipagem quando a malha e a escala forem verificadas |
 | JSON | Parâmetros, evidências e relações de montagem |
 
-A v0.2.6 gera manifestos e relatórios JSON, máscaras PNG e HTML para revisão de fotos. A exportação de geometria 3D permanece planejada.
+A v0.2.7 gera manifestos e relatórios JSON, máscaras PNG e HTML para revisão de fotos. A exportação de geometria 3D permanece planejada.
 
 </details>
 
@@ -302,7 +314,7 @@ A metodologia classifica as características do objeto para evitar que estimativ
 
 ### Captura com e sem referência dimensional
 
-O REA-3D adapta a reconstrução aos recursos que cada usuário tem no momento. O **Master Prompt v1.9** inclui captura com régua, trena, paquímetro, medidas escritas, referências padronizadas, alvos calibrados, sensores e combinações de escalas.
+O REA-3D adapta a reconstrução aos recursos que cada usuário tem no momento. O **Master Prompt v1.10** inclui captura com régua, trena, paquímetro, medidas escritas, referências padronizadas, alvos calibrados, sensores e combinações de escalas.
 
 | Situação | Estratégia |
 | --- | --- |

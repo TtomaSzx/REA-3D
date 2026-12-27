@@ -1,4 +1,4 @@
-# REA Vision — v0.2.6
+# REA Vision — v0.2.7
 
 Primeira implementação computacional do REA-3D. Este módulo trabalha localmente sobre arquivos de imagem, sem enviar fotografias para serviços externos. Não produz malhas, nuvens de pontos, poses, medidas reais ou probabilidades de sucesso.
 
@@ -49,6 +49,10 @@ Limites de entrada: 100 MiB e 50 milhões de pixels por arquivo; imagens com mú
 
 A variância do Laplaciano também depende da textura, ruído, iluminação e redimensionamento. Não há limiar universal de nitidez, classificação automática de foto adequada ou percentual de precisão. Valores EXIF são declarações da câmera/arquivo, não uma calibração validada.
 
+## Segmentação guiada por caixas
+
+Com [`vision segment`](segmentation.md), refine a seleção por pixels, confira cada proposta e aplique o JSON v3 revisado em `match` ou `evaluate`. O HTML de pixels também contém prévias privadas.
+
 ## Segmentação candidata
 
 O modo `border` supõe fundo aproximadamente uniforme e objeto separado das bordas. Usa a mediana RGB da faixa periférica como fundo e a distância máxima por canal para distinguir pixels. Verifica dispersão na borda, proporção de borda classificada como primeiro plano e área estimada de primeiro plano. Essas regras são heurísticas, não testes de verdade geométrica.
@@ -65,16 +69,16 @@ As máscaras resultantes têm a resolução da amostra orientada, não a resolu�
 
 O relatório não contém imagens originais, EXIF bruto, GPS, data de captura ou identificadores da câmera. Os nomes relativos dos arquivos, hashes e as máscaras ainda podem ser sensíveis. Não publique sem autorização. O relatório não é automaticamente incorporado ao manifesto: o usuário ou agente deve relacionar evidências revisadas e não promover candidatas a observações confirmadas sem inspeção.
 
-Em sistemas POSIX, o Vision solicita no máximo `0700` para novas pastas e `0600` para arquivos gerados, inclusive HTML, JSON e máscaras. Permissões de pastas existentes e resultados anteriores ficam inalteradas. Confira o acesso local, as permissões herdadas no Windows, a sincronização em nuvem e a pasta de downloads do navegador. Os dois editores HTML contêm prévias. Veja [como preparar uma cópia para compartilhar](photography-guide.md#originais-e-compartilhamento).
+Em sistemas POSIX, o Vision solicita no máximo `0700` para novas pastas e `0600` para arquivos gerados, inclusive HTML, JSON e máscaras. Permissões de pastas existentes e resultados anteriores ficam inalteradas. Confira o acesso local, as permissões herdadas no Windows, a sincronização em nuvem e a pasta de downloads do navegador. Os editores HTML contêm prévias. Veja [como preparar uma cópia para compartilhar](photography-guide.md#originais-e-compartilhamento).
 
 ## Limites de lote
 
 | Operação | Limite |
 | --- | --- |
-| `adapt` e `match` | 128 arquivos de imagem por lote, antes da leitura e da deduplicação |
+| `adapt`, `segment` e `match` | 128 arquivos de imagem por lote, antes da leitura e da deduplicação |
 | `match` | 1.024 pares potenciais e 200.000 correspondências geométricas aceitas no total |
 | `review` | 64 MiB por relatório, 128 vistas válidas, 1.024 pares e 200.000 correspondências por relatório |
-| `adapt` e `review` | 48 MiB de prévias codificadas por HTML, incluindo sobreposições e máscaras do editor |
+| `adapt`, `segment` e `review` | 48 MiB de prévias codificadas por HTML, incluindo sobreposições e máscaras do editor |
 
 Os limites são escolhas preventivas. O uso total de memória inclui também a decodificação, os descritores e a serialização. Para `n` arquivos e janela `w` limitada a `n−1`, o teto de comparações é `n × w − w × (w+1)/2`. Por exemplo, 50 fotos podem gerar 1.225 pares. Com `--window 4`, o teto cai para 190. A estimativa ignora duplicatas e grupos até que eles sejam verificados. O limite por pontos ou prévias pode interromper a operação depois de criar uma pasta vazia. Use outra saída para repetir o processamento. Divida coleções grandes em lotes com algumas vistas em comum. Pares de lotes separados não são comparados automaticamente.
 

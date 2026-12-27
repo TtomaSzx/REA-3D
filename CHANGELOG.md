@@ -2,6 +2,13 @@
 
 Use o [guia de atualização](README.md#atualizar) para acompanhar a branch `main`. As versões abaixo identificam o código do pacote. Os links apontam para os commits correspondentes. O Master Prompt tem versionamento próprio.
 
+## 0.2.7
+
+- [Segmentação guiada](docs/segmentation.md) por caixa e exclusões. O editor offline permite incluir e apagar pixels, desfazer e confirmar cada vista antes de exportar.
+- `vision match` e `vision evaluate` aceitam máscaras revisadas v3. A avaliação identifica o tipo de seleção. O Master Prompt passa à revisão 1.10.
+- [Atualize](README.md#atualizar) o ambiente existente. Regiões v1 e v2 seguem válidas. O limite de 32 MiB por arquivo de regiões também se aplica a `match` e `segment`. Não há migração do manifesto ou dependências adicionais.
+- [Fluxo de contribuições](CONTRIBUTING.md) e limpeza de branches incorporadas à principal.
+
 ## 0.2.6
 
 - O [ensaio local](docs/evaluation.md) compara a posição dos pontos com e sem recorte. Rótulos opcionais permitem avaliar precisão, recall e F1 de sobreposição. Máscaras de referência independentes permitem calcular IoU.

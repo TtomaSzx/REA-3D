@@ -175,10 +175,11 @@ def evaluate(source, output, regions, *, labels=None, truth_masks=None,
                   "Pair scores measure predicted overlap only on labelled, jointly evaluated pairs.",
                   "The marked run uses the evaluation regions as input."]}
 
+    report["selection"] = "reviewed_pixels" if data["version"] == 3 else "boxes"
     if truth_masks:
         truth = Path(truth_masks).resolve()
-        if data["version"] != 2 or not truth.is_dir() or truth.is_relative_to(root.resolve()):
-            raise ValueError("Use regiões v2 e uma pasta de máscaras fora das fotos.")
+        if data["version"] not in (2, 3) or not truth.is_dir() or truth.is_relative_to(root.resolve()):
+            raise ValueError("Use regiões v2 ou v3 e uma pasta de máscaras fora das fotos.")
         report["segmentation"] = _mask_scores(truth, annotations)
 
     private_dir(output)

@@ -166,7 +166,7 @@ def match_directory(source, output, detector="sift", max_side=1024, window=None,
     if regions is not None:
         from .adaptive import load_regions, prepare, unpack
         selection = load_regions(regions, {p.relative_to(root).as_posix() for p in paths})
-        mask_mode = "none" if selection["version"] == 2 else "auto"
+        mask_mode = "none" if selection["version"] >= 2 else "auto"
     private_dir(output)
     if detector == "sift":
         extractor, norm = cv2.SIFT_create(nfeatures=LIMIT), cv2.NORM_L2
@@ -197,7 +197,18 @@ def match_directory(source, output, detector="sift", max_side=1024, window=None,
                     record.update(status="error", error_type="missing_or_changed_region")
                     failed = True
                     continue
-                if selection["version"] == 2:
+                if selection["version"] >= 2:
+                    if selection["version"] == 3:
+                        original = record["oriented_size_px"]
+                        if max(original) <= 1024:
+                            expected = original
+                        else:
+                            # Match Pillow thumbnail aspect rounding without decoding again.
+                            expected = [round(axis * 1024 / max(original)) for axis in original]
+                        dims = [item["mask"]["width"], item["mask"]["height"]]
+                        if max(dims) != min(1024, max(original)) or any(
+                                abs(a-b) > 1 for a, b in zip(dims, expected)):
+                            raise ValueError("incorrect reviewed mask resolution")
                     candidate = unpack(item["mask"], size)
                 group = item["group"].strip()
                 rgb, mask, method = prepare(rgb, candidate, item, selection["manual_only"])
