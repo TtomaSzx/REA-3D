@@ -1,4 +1,4 @@
-// One isolated inference per oriented RGB frame. No filenames or text are sent.
+// One model per batch, one inference per RGB frame. No filenames or text are sent.
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
@@ -15,23 +15,49 @@ globalThis.fetch = async url => {
 };
 const {Human} = require(path.join(human, 'dist/human.node-wasm.js'));
 const runtime = new Human({
-  backend: 'wasm', wasmPath: path.join(wasm, 'dist') + path.sep, wasmPlatformFetch: false,
+  skipAllowed: false, backend: 'wasm', wasmPath: path.join(wasm, 'dist') + path.sep, wasmPlatformFetch: false,
   modelBasePath: 'models/', cacheModels: false, debug: false,
   filter: {enabled: false}, body: {enabled: false}, face: {enabled: false}, gesture: {enabled: false},
-  hand: {enabled: false}, object: {enabled: true, maxDetected: 12, minConfidence: .35}
+  hand: {enabled: false}, object: {enabled: true, skipFrames: 0, skipTime: 0, maxDetected: 12, minConfidence: .35}
 });
 async function main() {
   await runtime.load();
   if (!runtime.models.loaded().includes('centernet')) {
     throw Error('model missing');
   }
-  if (process.argv[3] === 'check') return;
-  const pixels = new Uint8Array(fs.readFileSync(0));
-  const input = runtime.tf.tensor(pixels, [1, Number(process.argv[3]), Number(process.argv[4]), 3], 'float32');
-  const result = await runtime.detect(input);
-  input.dispose();
-  if (result.error) throw Error('inference failed');
-  const items = result.object.map(o => [o.label, o.score, o.boxRaw]);
-  process.stdout.write(JSON.stringify(items));
+  process.stdout.write('"ready"\n');
+  const chunks = process.stdin[Symbol.asyncIterator]();
+  let pending = Buffer.alloc(0);
+  async function read(size) {
+    const bytes = Buffer.allocUnsafe(size);
+    let offset = 0;
+    while (offset < size) {
+      if (!pending.length) {
+        const chunk = await chunks.next();
+        if (chunk.done) throw Error('end of input');
+        pending = chunk.value;
+      }
+      const count = pending.copy(bytes, offset, 0, size - offset);
+      offset += count;
+      pending = pending.subarray(count);
+    }
+    return bytes;
+  }
+  for (;;) {
+    const header = await read(8);
+    const h = header.readUInt32BE(0), w = header.readUInt32BE(4);
+    if (Math.min(h, w) < 32 || Math.max(h, w) > 1024) throw Error('invalid dimensions');
+    const pixels = await read(h * w * 3);
+    const input = runtime.tf.tensor(new Uint8Array(pixels.buffer, pixels.byteOffset, pixels.length),
+                                    [1, h, w, 3], 'float32');
+    try {
+      const result = await runtime.detect(input);
+      if (result.error) throw Error('inference failed');
+      const items = result.object.map(o => [o.label, o.score, o.boxRaw]);
+      process.stdout.write(JSON.stringify(items) + '\n');
+    } finally {
+      input.dispose();
+    }
+  }
 }
-main().catch(() => { process.exitCode = 1; });
+main().catch(() => { process.exit(1); });

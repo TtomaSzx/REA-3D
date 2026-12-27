@@ -1,4 +1,5 @@
 """Optional local category detection and named visual reference matching."""
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as WorkerTimeout
 from contextlib import ExitStack, contextmanager
 import json
 import math
@@ -76,21 +77,63 @@ class Detector:
             raise ValueError("Node.js ausente. Consulte docs/recognition.md.")
         root = Path(os.environ.get("REA3D_MODELS", Path.home() / ".rea3d")).resolve()
         self.command = [node, str(Path(__file__).with_name("detect.cjs")), str(root)]
-        self._run(["check"], b"")
-
-    def _run(self, args, pixels):
+        self.pool = ThreadPoolExecutor(max_workers=1)
+        self.worker = None
         try:
-            result = subprocess.run(self.command + args, input=pixels, capture_output=True,
-                                    timeout=45, check=True)
-        except (OSError, subprocess.SubprocessError) as exc:
+            self._start()
+        except BaseException:
+            self.close()
+            raise
+
+    def _start(self):
+        self.worker = subprocess.Popen(self.command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                       stderr=subprocess.DEVNULL)
+        if self._exchange(b"") != "ready":
+            self._stop()
+            raise ValueError("Resposta inesperada do detector local.")
+
+    def _stop(self):
+        if self.worker is not None:
+            process, self.worker = self.worker, None
+            if process.poll() is None:
+                process.kill()
+            process.wait()
+            process.stdout.close()
+            try:
+                process.stdin.close()
+            except BrokenPipeError:
+                pass
+
+    def close(self):
+        self._stop()
+        self.pool.shutdown()
+
+    def _exchange(self, frame):
+        process = self.worker
+
+        def exchange():
+            if frame:
+                process.stdin.write(frame)
+                process.stdin.flush()
+            line = process.stdout.readline(16384)
+            if not line.endswith(b"\n"):
+                raise ValueError("invalid response")
+            return json.loads(line)
+
+        try:
+            return self.pool.submit(exchange).result(timeout=45)
+        except (OSError, ValueError, WorkerTimeout, RecursionError) as exc:
+            self._stop()
             raise ValueError("Falha no detector local. Confira Node.js e os modelos em docs/recognition.md.") from exc
-        return result.stdout
 
     def predict(self, rgb, target):
-        if min(rgb.shape[:2]) < 32:
+        h, w = rgb.shape[:2]
+        if min(h, w) < 32:
             return []
-        output = self._run([str(n) for n in rgb.shape[:2]], rgb.tobytes())
-        return _detections(json.loads(output), target)
+        if self.worker is None:
+            self._start()
+        header = h.to_bytes(4, "big") + w.to_bytes(4, "big")
+        return _detections(self._exchange(header + rgb.tobytes()), target)
 
 
 def hand_boxes(model, rgb, target):
@@ -196,6 +239,8 @@ def configure(source, semantic, target, reference, hands, request):
     ref = Reference(reference, target) if reference else None
     detector = Detector() if semantic or (target and key != "hand" and not ref) else None
     with ExitStack() as stack:
+        if detector:
+            stack.callback(detector.close)
         model = None
         if hands or (key == "hand" and ref is None):
             try:

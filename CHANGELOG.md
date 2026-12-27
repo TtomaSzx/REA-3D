@@ -2,6 +2,13 @@
 
 Use o [guia de atualização](README.md#atualizar) para acompanhar a branch `main`. As versões abaixo identificam o código do pacote. Os links apontam para os commits correspondentes. O Master Prompt tem versionamento próprio.
 
+## Em revisão
+
+- `vision scan` exige saída fora da pasta da foto individual, como no modo de diretório. Ao informar um arquivo individual, use o caminho original em vez de um link simbólico.
+- Arquivos e pastas novos do Vision têm permissões restritas em sistemas POSIX. Revise manualmente saídas antigas e downloads. Preserve os originais com EXIF em local privado.
+- O relatório de comparação acrescenta `coverage`. Gere novamente o HTML para visualizar pares ausentes em relatórios antigos. Não há migração de manifesto.
+- O detector de objetos reutiliza o modelo no lote. Os [limites de processamento](docs/vision.md#limites-de-lote) podem exigir separar lotes ou reduzir a janela. Não há novas dependências.
+
 ## 0.2.5
 
 - O Vision aceita uma referência visual com `--reference`. A revisão permite usar ou excluir caixas sugeridas em cada foto. Os detectores locais de objetos e mãos são opcionais.

@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import unicodedata
 
+from .outputs import check_batch, check_previews, private_dir, write_private
 from . import __version__
 
 GOALS = {
@@ -131,24 +132,28 @@ def adapt(source, output, request="", goal="auto", no_recapture=False, *,
     output = Path(output)
     if source is None and not request.strip():
         raise ValueError("provide photos or --request")
-    from .context import configure
-    with configure(source, semantic, target, reference, hands, request) as context:
-        return _adapt(source, output, request, goal, no_recapture, context, target)
-
-
-def _adapt(source, output, request, goal, no_recapture, context, target):
-    records, previews, regions, seen = [], [], {}, {}
-    paths = []
+    paths, root = [], None
     if source is not None:
-        import cv2
-        from PIL import Image
-        from .context import hand_boxes
-        from .vision import _inputs, analyze_image
+        from .vision import _inputs
         paths, root = _inputs(Path(source))
         if output.resolve().is_relative_to(root.resolve()):
             raise ValueError("output directory must be outside the input directory")
+        check_batch(len(paths))
+    from .context import configure
+    with configure(source, semantic, target, reference, hands, request) as context:
+        return _adapt(paths, root, output, request, goal, no_recapture, context, target)
+
+
+def _adapt(paths, root, output, request, goal, no_recapture, context, target):
+    records, previews, regions, seen = [], [], {}, {}
+    preview_bytes = 0
+    if paths:
+        import cv2
+        from PIL import Image
+        from .context import hand_boxes
+        from .vision import analyze_image
     warnings = _obstruction_notes(request, {p.relative_to(root).as_posix() for p in paths})
-    output.mkdir(parents=True, exist_ok=False)
+    private_dir(output)
     for path in paths:
         name = path.relative_to(root).as_posix()
         record = {"path": name}
@@ -206,6 +211,9 @@ def _adapt(source, output, request, goal, no_recapture, context, target):
         previews.append({"path": name, "flags": flags, "route": route, "suggestions": suggestions,
                          "overlay": _overlay(candidate, preview.size),
                          "src": "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()})
+        preview_bytes += len(previews[-1]["src"]) + len(previews[-1]["overlay"] or "")
+        preview_bytes += len((regions[name]["mask"] or {}).get("bits", ""))
+        check_previews(preview_bytes)
     plan = intake(request, goal, no_recapture, len(regions))
     if context:
         detector, key, ref, hands = context
@@ -221,7 +229,7 @@ def _adapt(source, output, request, goal, no_recapture, context, target):
         if (key or ref) and plan["goal_source"] == "default":
             plan["question"] = "Qual resultado você quer priorizar?"
         plan["actions"].append("Confira as caixas amarelas. Use apenas as que correspondem à peça ou à interferência.")
-    if source is not None and not regions:
+    if paths and not regions:
         plan["mode"] = "no_readable_photos"
         plan["actions"] = ["Confira os formatos e os arquivos com erro antes de interpretar as imagens."]
     plan["routes"] = {key: sum(r.get("route") == key for r in records)
@@ -236,13 +244,13 @@ def _adapt(source, output, request, goal, no_recapture, context, target):
         plan["actions"].append("Use as vistas com pouco detalhe como contexto e evite extrair cotas de bordas incertas.")
     report = {"pipeline": "rea3d.vision.adapt", "software": __version__, "plan": plan,
               "images": records, "incomplete": any(r["status"] == "error" for r in records)}
-    (output / "adapt-report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf8")
+    write_private(output / "adapt-report.json", json.dumps(report, indent=2, ensure_ascii=False))
     if regions:
         selection = {"version": 2, "manual_only": False, "images": regions}
-        (output / "regions.json").write_text(json.dumps(selection, indent=2), encoding="utf8")
+        write_private(output / "regions.json", json.dumps(selection, indent=2))
         template = files("rea3d").joinpath("regions.html").read_text(encoding="utf8")
         payload = json.dumps([selection, previews, plan]).replace("<", r"\u003c")
-        (output / "regions.html").write_text(template.replace("__DATA__", payload), encoding="utf8")
+        write_private(output / "regions.html", template.replace("__DATA__", payload))
     return report
 
 

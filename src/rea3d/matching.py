@@ -7,6 +7,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
+from .outputs import check_batch, check_points, private_dir, private_file
 from . import __version__
 from .vision import _inputs, analyze_image
 
@@ -152,18 +153,25 @@ def match_directory(source, output, detector="sift", max_side=1024, window=None,
         raise ValueError("matching requires at least two images")
     if output.resolve().is_relative_to(root.resolve()):
         raise ValueError("output directory must be outside the input directory")
+    # Upper bound before decoding, deduplication and group filtering.
+    count = len(paths)
+    width = min(count - 1, window or count)
+    upper = width * count - width * (width + 1) // 2
+    check_batch(count, upper)
     mask_mode = "none"
     if regions is not None:
         from .adaptive import load_regions, prepare, unpack
         selection = load_regions(regions, {p.relative_to(root).as_posix() for p in paths})
         mask_mode = "none" if selection["version"] == 2 else "auto"
-    output.mkdir(parents=True, exist_ok=False)
+    private_dir(output)
     if detector == "sift":
         extractor, norm = cv2.SIFT_create(nfeatures=LIMIT), cv2.NORM_L2
     else:
         extractor, norm = cv2.ORB_create(nfeatures=LIMIT), cv2.NORM_HAMMING
     images, pairs, nodes, seen = [], [], [], {}
-    active = deque(maxlen=window)
+    active = deque(maxlen=width)
+    different_groups = 0
+    total_points = 0
     failed = False
     for index, path in enumerate(paths, 1):
         key = f"photo-{index:04d}"
@@ -203,6 +211,7 @@ def match_directory(source, output, detector="sift", max_side=1024, window=None,
         nodes.append(key)
         for other, prior, prior_size, prior_group in active:
             if group != prior_group:
+                different_groups += 1
                 continue
             pair = {"images": [other, key]}
             try:
@@ -214,9 +223,17 @@ def match_directory(source, output, detector="sift", max_side=1024, window=None,
             except (cv2.error, np.linalg.LinAlgError):
                 pair.update(status="error", reason="geometry_or_matching_error")
                 failed = True
+            total_points += len(pair.get("inlier_xyxy", []))
+            check_points(total_points)
             pairs.append(pair)
         active.append((key, current, size, group))
-    report = {"report_version": "1.0", "pipeline": "rea3d.vision.match",
+    possible = len(nodes) * (len(nodes) - 1) // 2
+    errors = sum(p["status"] == "error" for p in pairs)
+    coverage = {"upper_bound": upper, "possible": possible, "evaluated": len(pairs) - errors,
+                "errors": errors, "not_evaluated": possible - len(pairs),
+                "outside_window": possible - len(pairs) - different_groups,
+                "different_groups_in_window": different_groups}
+    report = {"coverage": coverage, "report_version": "1.0", "pipeline": "rea3d.vision.match",
               "software": {"rea3d": __version__, "opencv": cv2.__version__, "numpy": np.__version__},
               "settings": {"detector": detector, "max_side": max_side, "window": window,
                            "feature_limit": LIMIT, "ratio": RATIO, "min_inlier_fraction": MIN_FRACTION,
@@ -230,7 +247,7 @@ def match_directory(source, output, detector="sift", max_side=1024, window=None,
         report["settings"]["manual_only"] = selection["manual_only"]
         report["unlocalized"] = sum(r.get("region") in ("empty", "unlocalized") for r in images)
         report["limitations"].append("Masks constrain keypoint centers only. Inspect the original photos.")
-    with (output / "match-report.json").open("x", encoding="utf-8") as handle:
+    with private_file(output / "match-report.json") as handle:
         json.dump(report, handle, ensure_ascii=False, allow_nan=False, indent=2)
         handle.write("\n")
     return report

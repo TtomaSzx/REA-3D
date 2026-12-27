@@ -7,6 +7,8 @@ from pathlib import Path
 import tempfile
 import unittest
 
+from unittest.mock import patch
+
 from rea3d.cli import main
 from rea3d.matching import match_directory
 from rea3d.review import build_review
@@ -103,6 +105,14 @@ class ReviewTests(unittest.TestCase):
         html = self.html.read_text(encoding="utf-8")
         self.assertNotIn("<script>test()", html)
         self.assertIn(r"\u003c/script>", html)
+
+    def test_point_budget(self):
+        with patch("rea3d.outputs.MAX_POINTS", 1):
+            self.assertEqual(self.run_review()[0], 1)
+            with self.assertRaisesRegex(ValueError, "correspondências"):
+                match_directory(self.src, self.root / "large")
+        self.assertFalse(self.html.exists())
+        self.assertFalse((self.root / "large/match-report.json").exists())
 
     def test_no_evaluated_pairs(self):
         self.data["pairs"] = []

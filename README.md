@@ -136,6 +136,8 @@ Abra `artifacts/match-01/review.html` no navegador. Use o mapa para selecionar v
 | `match-report.json` → `graph.edges` | Pares com correspondências candidatas. Confira se os pontos pertencem à peça ou ao fundo. |
 | `match-report.json` → `graph.isolated` | Vistas sem ligação. Experimente fotografar um ângulo intermediário. |
 
+**Antes de analisar um lote**, confira os [limites de tamanho e número de pares](docs/vision.md#limites-de-lote) e [como preservar os originais e preparar cópias](docs/photography-guide.md#originais-e-compartilhamento). Para uma foto individual, escolha uma saída fora da pasta que contém a foto. Os dois editores HTML incluem prévias.
+
 O processamento da CLI é local. O Git ignora `captures/` e `artifacts/` por padrão. Guarde uma cópia de segurança das fotos e dos resultados. Use uma pasta de saída nova a cada execução. Consulte o [guia do Vision](docs/vision.md) para máscaras, ORB, limites e interpretação das métricas.
 
 ## Registrar um projeto
@@ -333,6 +335,8 @@ Para contribuir ou verificar uma atualização completa, execute a suíte na rai
 python -m pip install -e ".[test,vision]"
 python -m unittest discover -s tests -v
 ```
+
+O extra `test` instala `jsonschema`. Se a importação falhar, confirme o ambiente com `python -m pip show jsonschema` e reinstale os extras acima antes de considerar a suíte completa.
 
 O [teste de navegador](tests/browser_review.py) verifica os controles, o alinhamento e a exportação em duas larguras de tela. Para executá-lo localmente, instale o Playwright no ambiente de desenvolvimento.
 

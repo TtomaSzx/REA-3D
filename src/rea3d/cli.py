@@ -239,6 +239,10 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         if args.command == "vision":
+            if args.vision_command == "review" or (args.vision_command == "adapt" and args.input):
+                print("Atenção! O HTML inclui prévias e nomes de fotos. Use uma pasta privada.")
+            if getattr(args, "input", None):
+                print("Preserve originais e EXIF em local privado. Compartilhe só cópias revisadas.")
             try:
                 if args.vision_command == "adapt":
                     from rea3d.adaptive import adapt
@@ -278,6 +282,9 @@ def main(argv=None):
                             print("Sem ligações candidatas. Confira grupos, marcações e detalhes comuns. "
                                   "Preserve vistas isoladas para análise visual.")
                     print(f"Pairs: {len(report['pairs'])} | links: {len(report['graph']['edges'])}")
+                    counts = report["coverage"]
+                    print(f"Avaliados: {counts['evaluated']} | Não avaliados: {counts['not_evaluated']} "
+                          f"| Erros: {counts['errors']}")
                     print(args.output / "match-report.json")
                     return int(report["incomplete"])
                 from rea3d.vision import scan

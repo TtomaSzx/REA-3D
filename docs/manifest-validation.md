@@ -1,6 +1,6 @@
-# Contrato de validação — v0.1.1
+# Contrato de validação do manifesto
 
-O manifesto JSON é a saída implementada pelo REA-3D. A CLI não reconstrói geometria, não inspeciona fotos, não calibra câmeras e não certifica medições.
+O comando `rea3d validate` lê o manifesto JSON. A inspeção de fotos fica em [Vision](vision.md). Nenhum desses comandos certifica medições ou calibra instrumentos.
 
 ## Validação em duas camadas
 
@@ -43,7 +43,7 @@ A leitura da CLI rejeita JSON malformado, chaves repetidas, números não finito
 
 ## Compatibilidade
 
-O campo `schema_version: "1.0"` permanece para não alterar manifestos relativos existentes conformes. A v0.1.1 endurece a validação: manifestos antigos que omitiam campos obrigatórios ou declaravam `calibrated` apenas por uma evidência de medição devem ser corrigidos. Sem controle e incerteza verificáveis, use `relative` e retire valores absolutos não sustentados; não invente registros para passar na CLI. O armazenamento de múltiplas calibrações locais/globais, transformações e covariâncias fica para uma evolução versionada.
+O campo `schema_version: "1.0"` permanece para não alterar manifestos relativos existentes conformes. Desde a versão 0.1.1, manifestos antigos que omitiam campos obrigatórios ou declaravam `calibrated` apenas por uma evidência de medição devem ser corrigidos. Sem controle e incerteza verificáveis, use `relative` e retire valores absolutos não sustentados; não invente registros para passar na CLI. O armazenamento de múltiplas calibrações locais/globais, transformações e covariâncias fica para uma evolução versionada.
 
 ## Execução
 

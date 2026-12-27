@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageOps, __version__ as pillow_version
 
+from .outputs import private_dir, private_file
 from rea3d import __version__
 
 REPORT_VERSION = "1.0"
@@ -230,6 +231,8 @@ def analyze_image(path, mask_mode, threshold, max_side):
 
 def _inputs(source):
     if source.is_file():
+        if source.is_symlink():
+            raise ValueError("use the original image path instead of a symbolic link")
         if source.suffix.lower() not in EXTENSIONS:
             raise ValueError("unsupported image extension")
         return [source], source.parent
@@ -249,10 +252,10 @@ def scan(source, output, mask_mode="none", threshold=35, max_side=1024):
     if not 1 <= threshold <= 255 or not 64 <= max_side <= 2048:
         raise ValueError("threshold must be 1–255; max-side must be 64–2048")
     source, output = Path(source), Path(output)
-    if source.is_dir() and output.resolve().is_relative_to(source.resolve()):
-        raise ValueError("output directory must be outside the input image directory")
     paths, root = _inputs(source)
-    output.mkdir(parents=True, exist_ok=False)
+    if output.resolve().is_relative_to(root.resolve()):
+        raise ValueError("output directory must be outside the input image directory")
+    private_dir(output)
     report = {"report_version": REPORT_VERSION, "pipeline": "rea3d.vision",
               "software": {"rea3d": __version__, "pillow": pillow_version, "numpy": np.__version__},
               "settings": {"mask": mask_mode, "threshold": threshold, "max_side_px": max_side},
@@ -276,8 +279,9 @@ def scan(source, output, mask_mode="none", threshold=35, max_side=1024):
                 seen[record["sha256"]] = identifier
             if candidate is not None:
                 mask_path = f"masks/{identifier}.png"
-                (output / "masks").mkdir(exist_ok=True)
-                Image.fromarray(candidate.astype(np.uint8) * 255).save(output / mask_path)
+                private_dir(output / "masks", exist_ok=True)
+                with private_file(output / mask_path, binary=True) as stream:
+                    Image.fromarray(candidate.astype(np.uint8) * 255).save(stream, format="PNG")
                 record["mask"]["path"] = mask_path
         except (OSError, ValueError, SyntaxError, OverflowError, TypeError, KeyError, IndexError, Image.DecompressionBombError) as exc:
             # Do not emit an absolute private path embedded in decoder exceptions.
@@ -289,7 +293,7 @@ def scan(source, output, mask_mode="none", threshold=35, max_side=1024):
                          "errors": sum(r["status"] == "error" for r in report["images"]),
                          "candidate_masks": sum(r.get("mask", {}).get("status") == "candidate"
                                                 and r["status"] == "ok" for r in report["images"])}
-    with (output / "vision-report.json").open("x", encoding="utf-8") as handle:
+    with private_file(output / "vision-report.json") as handle:
         json.dump(report, handle, indent=2, ensure_ascii=False, allow_nan=False)
         handle.write("\n")
     return report

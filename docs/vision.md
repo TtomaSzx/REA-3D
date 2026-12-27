@@ -16,7 +16,7 @@ rea3d vision scan captures/ --output artifacts/vision-01
 rea3d vision scan captures/ --output artifacts/vision-02 --mask border
 ```
 
-Aceita um arquivo ou uma pasta (busca recursiva, extensões JPEG, PNG, WebP, TIFF e BMP). A pasta de saída deve ser nova e ficar fora da pasta de entrada. Não altera fotos nem sobrescreve resultados. Os diretórios convencionais `captures/` e `artifacts/` são ignorados pelo Git. Revise outros caminhos e arquivos antes de publicar.
+Aceita um arquivo ou uma pasta (busca recursiva, extensões JPEG, PNG, WebP, TIFF e BMP). A pasta de saída deve ser nova e ficar fora da pasta de entrada. Para um arquivo individual, vale a pasta que o contém. Use o caminho da foto original em vez de um link simbólico. Exemplo válido com um arquivo individual em `captures/a.jpg` e saída em `artifacts/lote-01`. Não altera fotos nem sobrescreve resultados. Os diretórios convencionais `captures/` e `artifacts/` são ignorados pelo Git. Revise outros caminhos e arquivos antes de publicar.
 
 | Opção | Função |
 | --- | --- |
@@ -65,6 +65,19 @@ As máscaras resultantes têm a resolução da amostra orientada, não a resolu�
 
 O relatório não contém imagens originais, EXIF bruto, GPS, data de captura ou identificadores da câmera. Os nomes relativos dos arquivos, hashes e as máscaras ainda podem ser sensíveis. Não publique sem autorização. O relatório não é automaticamente incorporado ao manifesto: o usuário ou agente deve relacionar evidências revisadas e não promover candidatas a observações confirmadas sem inspeção.
 
+Em sistemas POSIX, o Vision solicita no máximo `0700` para novas pastas e `0600` para arquivos gerados, inclusive HTML, JSON e máscaras. Permissões de pastas existentes e resultados anteriores ficam inalteradas. Confira o acesso local, as permissões herdadas no Windows, a sincronização em nuvem e a pasta de downloads do navegador. Os dois editores HTML contêm prévias. Veja [como preparar uma cópia para compartilhar](photography-guide.md#originais-e-compartilhamento).
+
+## Limites de lote
+
+| Operação | Limite |
+| --- | --- |
+| `adapt` e `match` | 128 arquivos de imagem por lote, antes da leitura e da deduplicação |
+| `match` | 1.024 pares potenciais e 200.000 correspondências geométricas aceitas no total |
+| `review` | 64 MiB por relatório, 128 vistas válidas, 1.024 pares e 200.000 correspondências por relatório |
+| `adapt` e `review` | 48 MiB de prévias codificadas por HTML, incluindo sobreposições e máscaras do editor |
+
+Os limites são escolhas preventivas. O uso total de memória inclui também a decodificação, os descritores e a serialização. Para `n` arquivos e janela `w` limitada a `n−1`, o teto de comparações é `n × w − w × (w+1)/2`. Por exemplo, 50 fotos podem gerar 1.225 pares. Com `--window 4`, o teto cai para 190. A estimativa ignora duplicatas e grupos até que eles sejam verificados. O limite por pontos ou prévias pode interromper a operação depois de criar uma pasta vazia. Use outra saída para repetir o processamento. Divida coleções grandes em lotes com algumas vistas em comum. Pares de lotes separados não são comparados automaticamente.
+
 ## Demonstração reproduzível
 
 ```sh
@@ -91,7 +104,8 @@ O comando lê diretamente as imagens e usa a mesma orientação e resolução de
 ### Como interpretar match-report.json
 
 - Em `images`, localize os IDs, caminhos relativos, hashes, resoluções e quantidades de pontos. Arquivos idênticos ficam registrados como duplicados. Apenas a primeira ocorrência válida entra no grafo.
-- Em `graph.edges`, cada ligação indica suporte geométrico candidato. `components` agrupa vistas conectadas. Confira `isolated` para identificar possíveis lacunas de textura, sobreposição ou enquadramento. Se dois grupos mostram a mesma peça, tente fotografar uma vista intermediária que mostre detalhes dos dois.
+- Em `graph.edges`, cada ligação indica suporte geométrico candidato. `components` agrupa vistas conectadas. Uma vista em `isolated` não tem aresta candidata nos resultados disponíveis. Confira primeiro a cobertura das comparações. Se dois grupos mostram a mesma peça, tente fotografar uma vista intermediária que mostre detalhes dos dois.
+- Em `coverage`, `upper_bound` é o teto antes da leitura. Entre vistas válidas e únicas, `possible = evaluated + errors + not_evaluated`. Somente candidaturas e rejeições contam como avaliações concluídas. `not_evaluated` soma pares fora da janela e pares dentro dela separados por grupo. O JSON omite esses pares de `pairs` para evitar materializar todas as combinações. Se nenhum par foi tentado, consulte o JSON diretamente.
 - Em `pairs`, consulte `reason` nos pares rejeitados. Para candidatos, `inlier_xyxy` guarda linhas [x1, y1, x2, y2] em pixels das amostras orientadas. A origem está no canto superior esquerdo. A ordem é a de `images` no par. Para converter à resolução orientada, aplique por eixo a razão entre `oriented_size_px` e `analysis_size_px`, levando em conta os centros dos pixels.
 - A homografia transforma pontos da primeira vista na segunda. `planar_frame_overlap_fraction` fornece duas frações de área dos quadros sob essa transformação, uma por vista. A estimativa depende da validade do modelo plano em todo o enquadramento. Evite extrapolar uma face para a peça inteira.
 - A matriz fundamental descreve a restrição epipolar x2ᵀ F x1 ≈ 0. Nesse caso a sobreposição de área fica nula no JSON (`null`). `support_area_fraction` mede a área relativa do fecho convexo dos pontos aceitos em cada imagem. `inlier_fraction` mede a fração de correspondências únicas que apoiam o modelo. Nenhum desses indicadores fornece precisão dimensional ou probabilidade de reconstrução.
@@ -126,7 +140,7 @@ Abra `artifacts/review.html` no navegador. Para um único detector, omita `--com
 
 ### Como revisar
 
-1. Selecione um par. O mapa mostra as ligações candidatas do detector ativo. Os nós laranja representam fotos sem ligação candidata. Ao usar `--window`, considere que alguns pares ficaram sem avaliação.
+1. Selecione um par. O mapa mostra as ligações candidatas do detector ativo. Verde indica ligação candidata. Laranja indica que todos os pares daquela vista foram avaliados sem ligação candidata. Azul indica ausência de ligação com cobertura incompleta. Filtre por foto para listar os pares não avaliados. O editor recalcula a cobertura pelos IDs presentes, inclusive em relatórios antigos.
 2. Alterne linhas e pontos, amplie a vista e role o painel. O limite controla a amostra exibida. O seletor de ponto percorre a lista inteira de correspondências fornecida pelo RANSAC. Toque em uma extremidade visível para selecioná-la.
 3. Ative **Áreas sem pontos** para ver as células de uma grade 4 × 4 sem correspondências em cada imagem. O cálculo considera todos os pontos candidatos do par, mesmo com o limite reduzido. Uma área lisa, o fundo ou uma região ocluída podem explicar células vazias. A grade não mede cobertura 3D.
 4. Marque pontos suspeitos e registre o parecer sobre o par. Se os pontos acompanham uma estampa atrás da peça, escolha **Fundo predominante**. Se faltam detalhes comuns, tente uma vista intermediária com iluminação uniforme.

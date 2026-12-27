@@ -71,3 +71,11 @@ O plano de captura deve priorizar as imagens que resolvem a incerteza mais impor
 ## Referência técnica
 
 - [OpenCV — calibração de câmera com tabuleiro de dimensões conhecidas](https://docs.opencv.org/2.4.3/doc/tutorials/calib3d/camera_calibration_square_chess/camera_calibration_square_chess.html) (referência conceitual histórica; confira a documentação da versão instalada ao implementar).
+
+## Originais e compartilhamento
+
+1. **Mantenha o original privado.** Guarde a captura sem alterações, com seu EXIF, em uma pasta de acesso restrito, fora de pastas públicas ou sincronizadas com terceiros. Mantenha um backup separado. Se usar o Vision, registre o SHA-256 do original no seu inventário privado. O arquivo `.gitignore` evita inclusões acidentais de arquivos novos nos caminhos previstos, mas não controla quem pode lê-los.
+2. **Prepare uma cópia independente.** Em um editor local, aplique a orientação visual, recorte ou cubra permanentemente rostos, endereços, telas, etiquetas e reflexos sensíveis. Achate as camadas e exporte um novo JPEG ou PNG com nome neutro. Desative a inclusão de metadados, inclusive EXIF, GPS, XMP, IPTC e miniaturas. Não sobrescreva a captura.
+3. **Verifique o arquivo exportado.** Reabra a cópia, confira a orientação e examine o quadro inteiro com zoom. Consulte os metadados com um leitor local, por exemplo `exiftool -a -G1 -s copia.jpg` se estiver instalado. Procure coordenadas, datas de captura, identificadores do dispositivo, comentários e miniaturas. Se houver dados privados, refaça a exportação. A remoção do EXIF não oculta texto nos pixels.
+4. **Revise o que vai sair da pasta privada.** Compartilhe somente a cópia verificada e autorizada. Os arquivos `regions.html` e de revisão incorporam imagens. JSON, máscaras e pareceres podem revelar nomes, hashes, instruções e detalhes do objeto. Confira também a pasta de downloads. Para publicar uma demonstração, prefira os exemplos sintéticos.
+5. **Preserve a rastreabilidade.** Registre a cópia como derivada. Alterações podem mudar o hash, as coordenadas ou a resolução. Se precisar analisar a cópia, gere novos relatórios e marcações para ela. Não reutilize medições afetadas pelo recorte ou pela alteração de escala.

@@ -8,7 +8,7 @@
 | hypothetical | hipótese de modelagem ou projeto |
 | unknown | não determinado |
 
-Cada componente ou dimensão aponta para IDs de evidências. A CLI v0.1 verifica referências, hierarquia, escala declarada e consistência básica; ela não examina os arquivos nem garante que uma afirmação é verdadeira.
+Cada componente ou dimensão aponta para IDs de evidências. O comando `rea3d validate` confere referências, hierarquia, escala e consistência das declarações. Ele não abre as fontes citadas. A análise de imagens é uma operação separada do [Vision](vision.md).
 
 ## Escala relativa, local e global
 
@@ -16,7 +16,7 @@ Cada componente ou dimensão aponta para IDs de evidências. A CLI v0.1 verifica
 - **Local:** uma medida validada de um plano ou componente pode calibrar aquela região quando a geometria permite. Não extrapole automaticamente.
 - **Global:** escala aplicada à reconstrução com relações geométricas conhecidas entre componentes e verificação independente. Não certifique tolerâncias apenas por existir uma escala global.
 
-O manifesto v0.1.1 só distingue `relative` e `calibrated`. Registre referências e limitações locais em evidências/documentação externa ao campo de escala, sem alterar seu significado. Use `calibrated` somente com registro de escopo, dimensão âncora em mm, fonte, método, incerteza e controle independente declarado, conforme o [contrato de validação](manifest-validation.md). O rótulo descreve uma calibração declarada e não comprova a escala global nem certifica precisão. A representação de múltiplas escalas na estrutura de dados é evolução planejada.
+O manifesto com `schema_version: "1.0"` só distingue `relative` e `calibrated`. Registre referências e limitações locais em evidências/documentação externa ao campo de escala, sem alterar seu significado. Use `calibrated` somente com registro de escopo, dimensão âncora em mm, fonte, método, incerteza e controle independente declarado, conforme o [contrato de validação](manifest-validation.md). O rótulo descreve uma calibração declarada e não comprova a escala global nem certifica precisão. A representação de múltiplas escalas na estrutura de dados é evolução planejada.
 
 ## Razão de escala em fotografias
 

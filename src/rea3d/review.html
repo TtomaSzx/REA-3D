@@ -64,7 +64,8 @@ aside .pad+.pad{border-top:1px solid var(--line)}
 </div>
 </section>
 <aside class="panel">
-<div class="pad"><div class="row"><h2>Pares avaliados</h2><span class="muted" id="total"></span></div>
+<div class="pad"><div class="row"><h2>Cobertura dos pares</h2><span class="muted" id="total"></span></div>
+<p id="coverage" role="status"></p>
 <select id="filter" aria-label="Filtrar pares por foto"></select><div id="pairs"></div></div>
 <div class="pad"><h2>Mapa de vistas</h2><canvas id="graph" aria-label="Grafo de ligações candidatas"></canvas>
 <p id="note"></p><p class="muted">Selecione uma vista para filtrar os pares. Em grupos separados, procure um ângulo intermediário com detalhes em comum.</p></div>
@@ -148,6 +149,8 @@ function draw(){
 }
 function graph(){
  const canvas=$('graph'),w=canvas.clientWidth,h=172,ctx=context(canvas,w,h);
+ const evaluated=new Map(ids.map(id=>[id,0]));
+ for(const p of run.pairs)if(p.status!=='error')for(const id of p.ids)evaluated.set(id,evaluated.get(id)+1);
  const edges=run.pairs.filter(p=>p.status==='candidate');
  const linked=new Set(edges.flatMap(p=>p.ids));
  positions.clear();
@@ -161,13 +164,18 @@ function graph(){
  }
  const radius=Math.min(16,Math.max(3,180/ids.length));
  for(const [id,pos] of positions){
-   ctx.fillStyle=linked.has(id)?'#65e1bd':'#ffca87';
+   ctx.fillStyle=linked.has(id)?'#65e1bd':evaluated.get(id)<ids.length-1?'#adc7ed':'#ffca87';
    ctx.beginPath();ctx.arc(...pos,radius,0,2*Math.PI);ctx.fill();
    if(pair.ids.includes(id)){ctx.strokeStyle='#fff';ctx.lineWidth=1.5;ctx.stroke()}
    if(radius>=9){ctx.fillStyle='#0e2227';ctx.font='bold 11px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(number(id),...pos)}
  }
  const isolated=ids.filter(id=>!linked.has(id));
- $('note').textContent=isolated.length?'Sem ligação candidata: '+isolated.map(number).join(', '):'Todas as vistas têm ligação candidata.';
+ const complete=isolated.filter(id=>evaluated.get(id)===ids.length-1);
+ const limited=isolated.filter(id=>evaluated.get(id)<ids.length-1);
+ $('note').textContent=isolated.length?[
+   complete.length?'Sem ligação após avaliar todos os pares (laranja) '+complete.map(number).join(', '):'',
+   limited.length?'Sem ligação candidata nos pares disponíveis, com cobertura incompleta (azul) '+limited.map(number).join(', '):''
+ ].filter(Boolean).join('. '):'Todas as vistas têm ligação candidata.';
 }
 function focusPoint(i){
  selected=i;selection.set(key(pair),i);$('point').value=i;
@@ -179,15 +187,31 @@ function focusPoint(i){
 function list(){
  const filter=$('filter').value;
  $('pairs').replaceChildren();
+ const others=new Set(ids.filter(id=>id!==filter));
+ let attempted=0, errors=0;
  for(const p of run.pairs){
    if(filter&&!p.ids.includes(filter))continue;
+   attempted++;
+   if(p.status==='error')errors++;
+   if(filter)for(const id of p.ids)others.delete(id);
    const b=button(p.ids.map(number).join(' ↔ '),()=>choose(p));
    b.classList.toggle('active',p===pair);
    const label=document.createElement('span');
    label.textContent=p.points?p.points.length+' pontos':p.status==='error'?'Erro':'Rejeitado';
    b.append(label);$('pairs').append(b);
  }
- if(!$('pairs').children.length)$('pairs').textContent='Nenhum par avaliado para esta vista.';
+ const possible=filter?ids.length-1:ids.length*(ids.length-1)/2;
+ const missing=possible-attempted;
+ $('total').textContent=(attempted-errors)+' / '+possible;
+ $('coverage').textContent=(attempted-errors)+' avaliado(s) · '+missing+' não avaliado(s) · '+errors+' erro(s).';
+ if(!attempted)$('pairs').textContent='Nenhum par registrado para esta vista. O painel mantém o par anterior.';
+ if(filter&&missing){
+   const note=document.createElement('p');
+   note.textContent='Pares não avaliados com '+number(filter)+' ↔ '+Array.from(others,number).join(', ');
+   $('pairs').append(note);
+ }else if(missing){
+   $('coverage').textContent+=' Filtre por foto para identificar os pares ausentes.';
+ }
 }
 function choose(p){
  pair=p;zoom=1;
@@ -198,7 +222,7 @@ function choose(p){
    if(!views[id]){const img=views[id]=new Image();img.onload=draw;img.src=photos[id].src}
  });
  const n=p.points?.length||0;
- $('summary').textContent=n?n+' correspondências candidatas':reason[p.reason]||'Sem correspondências';
+ $('summary').textContent=n?n+' correspondências candidatas':p.status==='error'?'Erro na comparação':reason[p.reason]||'Sem correspondências';
  $('model').textContent=n?(p.model==='homography'?'Homografia':'Matriz fundamental'):'';
  $('help').textContent=n?'Selecione um ponto ou use o controle para revisar todos. Amarelo indica seleção e vermelho indica suspeita. Verifique se as linhas ligam a mesma parte da peça.':'Tente uma vista intermediária, com mais textura e iluminação uniforme.';
  $('inspection').hidden=!n;
@@ -210,12 +234,12 @@ function choose(p){
 function switchRun(next){
  const previous=pair;run=next;
  for(const [i,btn] of Array.from($('detectors').children).entries())btn.setAttribute('aria-pressed',runs[i]===run);
- $('total').textContent=run.pairs.length;
+
  $('warning').textContent=(run.partial?'Relatório parcial. ':'')+(run.excluded?run.excluded+' arquivo(s) com erro ou duplicado(s) fora do grafo.':'');
  $('filter').value='';
  const same=previous&&run.pairs.find(p=>p.ids.join()===previous.ids.join());
  choose(same||run.pairs.find(p=>p.points)||run.pairs[0]);
- if(previous&&!same)$('warning').textContent+=' Par anterior ausente neste relatório. Outro par foi selecionado.';
+ if(previous&&!same)$('warning').textContent+=' Par anterior não avaliado neste relatório. Outro par foi selecionado.';
 }
 $('filter').add(new Option('Todas as vistas',''));
 for(const id of ids)$('filter').add(new Option(number(id)+' · '+photos[id].name,id));

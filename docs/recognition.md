@@ -35,7 +35,7 @@ Use o mesmo prefixo ao atualizar. Para outra pasta de instalação, defina `REA3
 
 - Sem descrição, `--semantic` lista as categorias encontradas. Com descrição, uma regra em português destaca a classe se encontrar um único termo reconhecido sem os indicadores de negação previstos. A regra pode falhar. Se houver mais de um candidato ou dúvida, informe `--target motocicleta`. Sem referência, essa opção já ativa o detector de objetos para as classes reconhecidas. A classe especial `mão` usa o detector de mãos.
 - O [vocabulário e os sinônimos](../src/rea3d/context.py) correspondem às 80 categorias do modelo CenterNet instalado. Nomes específicos de produtos, componentes e variantes podem estar fora dele. Use a referência visual para esses casos.
-- O processo Node.js recebe pela entrada padrão apenas pixels RGB orientados e reduzidos, com dimensões passadas como argumentos. O carregamento dos pesos usa arquivos locais. A inferência é isolada por foto, o que aumenta o tempo de execução em lotes grandes. O limite é de 45 segundos por processo.
+- O processo Node.js recebe pela entrada padrão apenas pixels RGB orientados e reduzidos, com dimensões passadas como argumentos. O carregamento dos pesos usa arquivos locais. O processo carrega o modelo uma vez por lote. Analisa as fotos em sequência, com reaproveitamento de resultados entre quadros desativado. A inicialização e cada troca com o detector têm limite individual de 45 segundos. Se o processo falhar durante uma foto, essa análise fica incompleta e a próxima foto pode iniciar um novo processo.
 - A pontuação mínima de proposta é 0,35. Uma pontuação de 0,80 não significa 80% de chance de acerto. Duas caixas da mesma classe em fotos distintas podem representar objetos diferentes.
 
 ## 3. Localizar mãos

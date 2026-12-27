@@ -117,6 +117,8 @@ class AdaptiveTests(unittest.TestCase):
         self.regions.write_text(json.dumps(selection))
         run = match_directory(self.src, self.root / "group", regions=self.regions)
         self.assertEqual(run["pairs"], [])
+        self.assertEqual(run["coverage"]["different_groups_in_window"], 1)
+        self.assertEqual(run["coverage"]["outside_window"], 0)
 
     def test_stale_and_malformed(self):
         selection = self.pair()

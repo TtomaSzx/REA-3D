@@ -148,6 +148,39 @@ class BrowserReview(unittest.TestCase):
                     page.close()
             browser.close()
 
+    def test_window_coverage(self):
+        with tempfile.TemporaryDirectory() as folder, sync_playwright() as playwright:
+            root = Path(folder)
+            photos = root / "photos"
+            subprocess.run([sys.executable, "examples/vision-synthetic/matching.py", photos], check=True)
+            for mode, options in (("sift", ["--window", "1"]), ("orb", [])):
+                subprocess.run(["rea3d", "vision", "match", photos, "--detector", mode,
+                                "--output", root / mode, *options], check=True)
+            first = root / "sift/match-report.json"
+            # Legacy reports have no coverage field. Infer missing pairs by ID.
+            report = json.loads(first.read_bytes())
+            del report["coverage"]
+            first.write_text(json.dumps(report))
+            html = root / "review.html"
+            subprocess.run(["rea3d", "vision", "review", photos, "--report", first,
+                            "--compare", root / "orb/match-report.json", "--output", html], check=True)
+            browser = playwright.chromium.launch(executable_path=os.environ.get("REA_CHROME"))
+            for width in (390, 1280):
+                page = browser.new_page(viewport={"width": width, "height": 850}, offline=True)
+                page.goto(html.as_uri())
+                self.assertEqual(page.inner_text("#total"), "2 / 3")
+                self.assertIn("1 não avaliado", page.inner_text("#coverage"))
+                self.assertIn("cobertura incompleta", page.inner_text("#note"))
+                page.select_option("#filter", "photo-0003")
+                self.assertIn("03 ↔ 01", page.inner_text("#pairs"))
+                self.assertIn("Rejeitado", page.inner_text("#pairs"))
+                self.assertEqual(page.locator("#pairs button").count(), 1)
+                page.get_by_role("button", name="ORB", exact=True).click()
+                self.assertEqual(page.inner_text("#total"), "3 / 3")
+                self.assertIn("0 não avaliado", page.inner_text("#coverage"))
+                page.close()
+            browser.close()
+
     def test_private_review(self):
         with tempfile.TemporaryDirectory() as folder, sync_playwright() as playwright:
             root = Path(folder)

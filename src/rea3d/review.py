@@ -9,6 +9,7 @@ import re
 
 from PIL import Image
 
+from .outputs import check_batch, check_points, check_previews, private_dir, private_file
 from .vision import analyze_image, EXTENSIONS
 
 
@@ -18,6 +19,7 @@ def require(condition, message):
 
 
 def load_report(path):
+    require(Path(path).stat().st_size <= 64 * 1024 * 1024, "match report exceeds 64 MiB")
     raw = Path(path).read_bytes()
     data = json.loads(raw)
     require(isinstance(data, dict) and data.get("pipeline") == "rea3d.vision.match"
@@ -46,6 +48,8 @@ def load_report(path):
         require(isinstance(dims, list) and len(dims) == 2
                 and all(type(n) is int and 0 < n <= size for n in dims), "invalid dimensions")
         images[item["id"]] = [item["path"], item["sha256"], dims]
+    check_batch(len(images), len(data["pairs"]))
+    total_points = 0
     pairs = []
     seen = set()
     for pair in data["pairs"]:
@@ -65,6 +69,8 @@ def load_report(path):
                     and isinstance(points, list) and points
                     and type(pair.get("inliers")) is int and len(points) == pair["inliers"],
                     "inconsistent match data")
+            total_points += len(points)
+            check_points(total_points)
             for row in points:
                 require(isinstance(row, list) and len(row) == 4 and all(
                     type(x) in (float, int) and 0 <= x < bound for x, bound in zip(row, limits)
@@ -94,6 +100,7 @@ def build_review(source, report, output, compare=None):
         require(images == other and size == other_size, "reports must use the same photos and resolution")
         require(primary["detector"] != secondary["detector"], "choose different detectors")
         runs.append(secondary)
+    preview_bytes = 0
     photos = {}
     for key, (name, digest, dims) in images.items():
         path = (root / name).resolve()
@@ -111,9 +118,11 @@ def build_review(source, report, output, compare=None):
         Image.fromarray(rgb).save(buf, format="JPEG", quality=90)
         photos[key] = {"name": path.name, "size": dims,
                        "src": "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()}
+        preview_bytes += len(photos[key]["src"])
+        check_previews(preview_bytes)
     payload = json.dumps({"photos": photos, "runs": runs}, allow_nan=False,
                          separators=(",", ":")).replace("<", r"\u003c")
     template = files("rea3d").joinpath("review.html").read_text(encoding="utf-8")
-    output.parent.mkdir(parents=True, exist_ok=True)
-    with output.open("x", encoding="utf-8") as handle:
+    private_dir(output.parent, exist_ok=True)
+    with private_file(output) as handle:
         handle.write(template.replace("__REVIEW_DATA__", payload))

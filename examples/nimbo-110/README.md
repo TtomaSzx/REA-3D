@@ -13,3 +13,7 @@ Este exemplo registra a interpretação do estudo histórico de um suporte artic
 Os IDs e1–e4 subdividem o relato histórico por assunto: não constituem quatro fontes independentes. A instalação dos conectores e o caminho dos cabos foram hipóteses de projeto; não confirmam encaixe, funcionamento ou compatibilidade.
 
 O [manifesto](project.json) demonstra registros de evidências, componentes e dimensões desconhecidas. É relativo, sem malha, medidas reais ou dados suficientes para fabricação.
+
+### Proveniência e autorização
+
+Este repositório não contém comprovante público do escopo de autorização para divulgar derivados da fonte privada. Essa ausência não permite concluir se houve ou não autorização. Antes de publicar novos derivados, confirme com o responsável quais materiais e usos estão autorizados e mantenha esse registro em local privado. A inclusão do exemplo não concede acesso às fotografias. Para testes reproduzíveis, use as [cenas sintéticas](../vision-synthetic/).
