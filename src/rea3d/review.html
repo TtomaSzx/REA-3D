@@ -54,6 +54,7 @@ aside .pad+.pad{border-top:1px solid var(--line)}
 <div class="pad">
 <div class="row"><h2 id="summary"></h2><span id="model" class="muted"></span></div>
 <p class="muted" id="help"></p>
+<p class="warn" id="shape" hidden></p>
 <p id="gridInfo" class="warn" hidden>As células laranja não contêm correspondências candidatas. Verifique se mostram a peça ou apenas o fundo antes de refazer a captura.</p>
 <div id="inspection">
 <div class="row bottom"><label for="point" id="pointLabel">Ponto</label><button id="flag">Marcar como suspeito</button></div>
@@ -224,7 +225,13 @@ function choose(p){
  const n=p.points?.length||0;
  $('summary').textContent=n?n+' correspondências candidatas':p.status==='error'?'Erro na comparação':reason[p.reason]||'Sem correspondências';
  $('model').textContent=n?(p.model==='homography'?'Homografia':'Matriz fundamental'):'';
- $('help').textContent=n?'Selecione um ponto ou use o controle para revisar todos. Amarelo indica seleção e vermelho indica suspeita. Verifique se as linhas ligam a mesma parte da peça.':'Tente uma vista intermediária, com mais textura e iluminação uniforme.';
+ $('help').textContent=n?'Selecione um ponto ou use o controle para revisar todos. Amarelo indica seleção e vermelho indica suspeita. Verifique se as linhas ligam a mesma parte da peça.':run.detector==='detail'?
+   'Confira a máscara e procure detalhes visíveis nas duas fotos, como ranhuras ou inscrições. Se faltarem, mantenha o par sem ligação.':
+   'Tente uma vista intermediária, com mais textura e iluminação uniforme.';
+ $('shape').hidden=!p.silhouette;
+ $('shape').textContent=p.silhouette?'Silhuetas · IoU em 0°, 90°, 180° e 270°: '+
+   p.silhouette.map(v=>v.toFixed(3).replace('.',',')).join(' · ')+
+   '. Semelhança de forma não comprova identidade nem ligação geométrica.':'';
  $('inspection').hidden=!n;
  for(const id of ['amount','markers','lines','grid'])$(id).disabled=!n;
  $('point').max=Math.max(0,n-1);$('amount').max=Math.max(1,n);$('amount').value=Math.min(35,n)||1;
@@ -236,6 +243,7 @@ function switchRun(next){
  for(const [i,btn] of Array.from($('detectors').children).entries())btn.setAttribute('aria-pressed',runs[i]===run);
 
  $('warning').textContent=(run.partial?'Relatório parcial. ':'')+(run.excluded?run.excluded+' arquivo(s) com erro ou duplicado(s) fora do grafo.':'');
+ if(run.detector==='detail')$('warning').textContent+=' DETAIL realça contrastes fracos. Confira reflexos, ruído e padrões repetidos nas fotos originais.';
  $('filter').value='';
  const same=previous&&run.pairs.find(p=>p.ids.join()===previous.ids.join());
  choose(same||run.pairs.find(p=>p.points)||run.pairs[0]);

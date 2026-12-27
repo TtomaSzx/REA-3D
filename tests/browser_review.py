@@ -12,6 +12,48 @@ from playwright.sync_api import sync_playwright
 
 
 class BrowserReview(unittest.TestCase):
+    def test_detail_shape_review(self):
+        from PIL import Image
+        import numpy as np
+        from rea3d.adaptive import _pack
+        from rea3d.matching import match_directory
+        from rea3d.review import build_review
+        with tempfile.TemporaryDirectory() as folder, sync_playwright() as playwright:
+            root = Path(folder)
+            photos = root/"photos"
+            photos.mkdir()
+            items = {}
+            for i in range(2):
+                path = photos/f"{i}.png"
+                Image.new("L", (200, 160), 50+i).save(path)
+                area = np.ones((160, 200), bool)
+                area[50:100, 40:80] = False
+                items[path.name] = dict(sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
+                                        target=[0,0,1,1], group="", clahe=False, allow_auto=False,
+                                        exclude=[], mask=_pack(area), method="guided", reviewed=True)
+            regions = root/"reviewed.json"
+            regions.write_text(json.dumps(dict(version=3, manual_only=True, images=items)))
+            for name in ("detail", "sift"):
+                match_directory(photos, root/name, name, regions=regions)
+            html = root/"review.html"
+            build_review(photos, root/"detail/match-report.json", html, root/"sift/match-report.json")
+            browser = playwright.chromium.launch(executable_path=os.environ.get("REA_CHROME"))
+            for width in (390,1280):
+                with self.subTest(width=width):
+                    page = browser.new_page(viewport={"width":width,"height":850},offline=True)
+                    page.set_default_timeout(5000)
+                    page.goto(html.as_uri())
+                    self.assertIn("1,000", page.inner_text("#shape"))
+                    self.assertIn("Poucos detalhes", page.inner_text("#summary"))
+                    self.assertIn("DETAIL", page.inner_text("#warning"))
+                    self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=innerWidth"))
+                    page.get_by_role("button", name="SIFT").click()
+                    self.assertTrue(page.is_hidden("#shape"))
+                    page.get_by_role("button", name="DETAIL").click()
+                    self.assertTrue(page.is_visible("#shape"))
+                    page.close()
+            browser.close()
+
     def test_pixel_review_offline(self):
         from PIL import Image
         from rea3d.adaptive import adapt, load_regions, unpack

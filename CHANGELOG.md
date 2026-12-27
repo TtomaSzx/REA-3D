@@ -2,6 +2,12 @@
 
 Use o [guia de atualização](README.md#atualizar) para acompanhar a branch `main`. As versões abaixo identificam o código do pacote. Os links apontam para os commits correspondentes. O Master Prompt tem versionamento próprio.
 
+## 0.2.8
+
+- O [modo detail](docs/detail.md) realça variações locais de luminância e filtra pontos perto da borda. Em máscaras v3, compara também a forma em quatro orientações, sem alterar o grafo de correspondências.
+- `vision evaluate --detector all` compara SIFT, ORB e detail. O padrão `both` continua usando SIFT e ORB. A revisão HTML permite comparar dois relatórios e mostra a semelhança das silhuetas quando disponível.
+- [Atualize o ambiente](README.md#atualizar) e confira `rea3d vision match --help`. Sem novas dependências. Regiões e manifestos continuam válidos. Para abrir os novos relatórios de detail use a CLI 0.2.8 ou superior. O Master Prompt passa à revisão 1.11.
+
 ## 0.2.7
 
 - [Segmentação guiada](docs/segmentation.md) por caixa e exclusões. O editor offline permite incluir e apagar pixels, desfazer e confirmar cada vista antes de exportar.

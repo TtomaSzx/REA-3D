@@ -10,7 +10,7 @@
 - v0.2.5 — sugestões locais por categoria, detecção opcional de mãos e transferência de uma referência visual aproximadamente plana.
 - v0.2.6 — avaliação por lote com regiões marcadas, rótulos opcionais, IoU de máscaras e cenas sintéticas reproduzíveis.
 - v0.2.7 — [segmentação guiada](segmentation.md) com GrabCut e revisão manual por pixels. A classificação automática de cada interferência continua em estudo.
-- v0.2.8 — comparação de vistas com pouca textura.
+- v0.2.8 — [comparação de vistas com pouca textura](detail.md), realce local e comparação auxiliar de silhuetas.
 - v0.2.9 — validação geométrica e avaliação de confiabilidade em condições diversas.
 - v0.3: integração experimental SfM/MVS e exportação de nuvem de pontos.
 - v0.4: reconstrução de mesh e abordagem CAD híbrida.
