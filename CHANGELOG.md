@@ -2,6 +2,12 @@
 
 Use o [guia de atualização](README.md#atualizar) para acompanhar a branch `main`. As versões abaixo identificam o código do pacote. Os links apontam para os commits correspondentes. O Master Prompt tem versionamento próprio.
 
+## 0.2.9
+
+- O modo `detail` procura [contornos 2D](docs/contours.md) nas áreas marcadas e compara a posição relativa de elipses e retângulos. A revisão offline mostra as formas e identifica empates, inclusive em pares sem suporte geométrico.
+- O [exemplo reproduzível](docs/contours.md#teste-sem-fotos) inclui giro, mudança de tamanho, deslocamento de uma forma e oclusão. As sugestões ficam separadas dos pontos e do grafo.
+- [Atualize o ambiente](README.md#atualizar) e repita `match` e `review` em novas saídas para obter os contornos. Regiões e relatórios anteriores continuam aceitos. Sem dependências adicionais. Master Prompt v1.12.
+
 ## 0.2.8
 
 - O [modo detail](docs/detail.md) realça variações locais de luminância e filtra pontos perto da borda. Em máscaras v3, compara também a forma em quatro orientações, sem alterar o grafo de correspondências.

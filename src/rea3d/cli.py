@@ -232,7 +232,7 @@ def main(argv=None):
     match.add_argument("input", type=Path)
     match.add_argument("--output", required=True, type=Path)
     match.add_argument("--detector", choices=("sift", "orb", "detail"), default="sift",
-                       help="use detail for weak contrast on the part")
+                       help="use detail for weak contrast and 2D contours in marked regions")
     match.add_argument("--max-side", type=int, default=1024)
     match.add_argument("--regions", type=Path, help="private regions JSON from vision adapt")
     match.add_argument("--window", type=int, help="compare only the next N unique images")
@@ -328,6 +328,11 @@ def main(argv=None):
                         rows = [r["detail"] for r in report["images"] if "detail" in r]
                         print("Vistas com menos de 12 pontos após filtragem:",
                               sum(r["status"] != "extracted" for r in rows), "de", len(rows))
+                        layouts = [p["layout"]["status"] for p in report["pairs"] if "layout" in p]
+                        if layouts:
+                            print("Disposição de contornos em 2D · pares analisados:", len(layouts),
+                                  "| semelhantes:", layouts.count("similar"),
+                                  "| ambíguos:", layouts.count("ambiguous"))
                         shapes = [p["silhouette"] for p in report["pairs"] if p.get("silhouette")]
                         if shapes:
                             print("Pares com comparação auxiliar de silhuetas:", len(shapes))

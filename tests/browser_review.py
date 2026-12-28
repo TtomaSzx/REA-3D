@@ -12,6 +12,39 @@ from playwright.sync_api import sync_playwright
 
 
 class BrowserReview(unittest.TestCase):
+    def test_contours_without_point_support(self):
+        import runpy
+        from rea3d.matching import match_directory
+        from rea3d.review import build_review
+        example = Path(__file__).resolve().parents[1]/"examples/vision-synthetic/contours.py"
+        with tempfile.TemporaryDirectory() as folder, sync_playwright() as playwright:
+            root = Path(folder)
+            runpy.run_path(str(example))["generate"](root)
+            match_directory(root/"photos", root/"detail", "detail", regions=root/"regions.json")
+            html = root/"review.html"
+            build_review(root/"photos", root/"detail/match-report.json", html)
+            browser = playwright.chromium.launch(executable_path=os.environ.get("REA_CHROME"))
+            for width in (390, 1280):
+                with self.subTest(width=width):
+                    page = browser.new_page(viewport={"width": width, "height": 850}, offline=True)
+                    page.set_default_timeout(5000)
+                    errors = []
+                    page.on("pageerror", lambda e: errors.append(str(e)))
+                    page.goto(html.as_uri())
+                    page.wait_for_function("pair.ids.every(k=>views[k].naturalWidth>0)")
+                    self.assertIn("4 formas", page.inner_text("#layoutInfo"))
+                    self.assertTrue(page.is_disabled("#markers"))
+                    self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=innerWidth"))
+                    before = page.locator("#scene").screenshot()
+                    page.uncheck("#outlines")
+                    self.assertNotEqual(before, page.locator("#scene").screenshot())
+                    page.check("#outlines")
+                    page.locator("#pairs button").last.click()
+                    self.assertIn("Faltam formas", page.inner_text("#layoutInfo"))
+                    self.assertEqual(errors, [])
+                    page.close()
+            browser.close()
+
     def test_detail_shape_review(self):
         from PIL import Image
         import numpy as np

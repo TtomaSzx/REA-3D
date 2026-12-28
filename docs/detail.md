@@ -23,6 +23,10 @@ rea3d vision review captures/baixo-contraste/photos --report artifacts/ensaio-de
 
 As quatro vistas têm o mesmo fundo estampado. O par 0–1 compartilha uma textura fraca deslocada 21 px para a direita e 13 px para baixo, com alteração de luminosidade. A vista 2 tem outra textura e a 3 tem apenas um gradiente de luz. Entre seis pares, espera-se que apenas 0–1 tenha uma ligação com suporte na superfície. Veja `detectors.detail` em `evaluation-report.json` e compare `full` e `marked`. O quadro inteiro pode ligar até fotos sem peça em comum. Esse é um teste controlado. Não estime a acurácia em fotografias reais a partir dele.
 
+## Formas internas
+
+Nas caixas marcadas ou máscaras revisadas, confira também os [contornos 2D](contours.md). Essa análise procura formas na foto e funciona mesmo em uma caixa retangular sem silhueta útil.
+
 ## Como funciona o realce
 
 O modo usa SIFT após normalização local. Na amostra orientada, para cada pixel ativo, o programa mede a média e a variância da luminância em uma janela de 25 × 25 px. Exclui os pixels fora da seleção desse cálculo. Subtrai a média, multiplica por `40 / sqrt(variância + 25)` e soma 128. O ganho máximo é 8. Valores são limitados a 0–255 e o exterior recebe 128. A redução de resolução anterior a essa etapa pode misturar cores na borda. O ajuste CLAHE do editor fica desativado em ambas as execuções de `detail`.
