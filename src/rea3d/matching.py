@@ -172,7 +172,7 @@ def match_directory(source, output, detector="sift", max_side=1024, window=None,
                       and selection["version"] == 3 and not whole_frame)
     private_dir(output)
     if detector == "detail":
-        from . import detail
+        from . import contours, detail
         extractor = cv2.SIFT_create(nfeatures=LIMIT * 2, contrastThreshold=detail.CONTRAST)
         norm = cv2.NORM_L2
     elif detector == "sift":
@@ -232,6 +232,8 @@ def match_directory(source, output, detector="sift", max_side=1024, window=None,
             if detector == "detail":
                 if compare_shapes:
                     shape = detail.silhouette(mask)
+                if record.get("region") in ("manual", "pixels"):
+                    record["contours"] = contours.extract(rgb, mask)
                 current, record["detail"] = detail.extract(rgb, extractor, mask, LIMIT)
             else:
                 current = _features(rgb, extractor, mask)
@@ -243,11 +245,13 @@ def match_directory(source, output, detector="sift", max_side=1024, window=None,
         seen[digest] = key
         record.update(status="ok", keypoints=len(current[0]))
         nodes.append(key)
-        for other, prior, prior_size, prior_group, prior_shape in active:
+        for other, prior, prior_size, prior_group, prior_shape, outlines in active:
             if group != prior_group:
                 different_groups += 1
                 continue
             pair = {"images": [other, key]}
+            if outlines is not None and "contours" in record:
+                pair["layout"] = contours.compare(outlines, record["contours"])
             if compare_shapes:
                 pair["silhouette"] = detail.compare_silhouettes(prior_shape, shape)
             try:
@@ -262,7 +266,7 @@ def match_directory(source, output, detector="sift", max_side=1024, window=None,
             total_points += len(pair.get("inlier_xyxy", []))
             check_points(total_points)
             pairs.append(pair)
-        active.append((key, current, size, group, shape))
+        active.append((key, current, size, group, shape, record.get("contours")))
     possible = len(nodes) * (len(nodes) - 1) // 2
     errors = sum(p["status"] == "error" for p in pairs)
     coverage = {"upper_bound": upper, "possible": possible, "evaluated": len(pairs) - errors,
@@ -280,6 +284,11 @@ def match_directory(source, output, detector="sift", max_side=1024, window=None,
                               "Hull coverage is not physical overlap, depth or precision."]}
     if detector == "detail":
         report["settings"]["detail"] = detail.settings()
+        if any("contours" in image for image in images):
+            report["settings"]["contours"] = {"limit": contours.LIMIT, "min_span_px": contours.MIN_SPAN,
+                                              "tolerance": contours.TOLERANCE,
+                                              "min_fraction": contours.MIN_FRACTION}
+            report["limitations"].append("Similar 2D layouts do not confirm components or geometry.")
         if compare_shapes:
             report["limitations"].append("Silhouette IoU describes selected shapes only, never point support.")
         report["limitations"].append("Local contrast may amplify noise, compression and reflections.")

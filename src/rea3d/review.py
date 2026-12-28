@@ -18,6 +18,39 @@ def require(condition, message):
         raise ValueError(message)
 
 
+def _outlines(items, dims):
+    require(isinstance(items, list) and len(items) <= 10, "invalid contour list")
+    result = []
+    for item in items:
+        require(isinstance(item, dict) and item.get("kind") in ("ellipse", "rectangle"),
+                "invalid contour type")
+        points = item.get("outline")
+        require(isinstance(points, list) and 4 <= len(points) <= 48 and all(
+            isinstance(p, list) and len(p) == 2 and all(
+                type(n) is int and 0 <= n < limit for n, limit in zip(p, dims)
+            ) for p in points), "invalid contour coordinates")
+        result.append({"kind": item["kind"], "outline": points})
+    return result
+
+
+def _layout(layout, sides):
+    require(isinstance(layout, dict) and layout.get("status") in
+            ("insufficient", "inconsistent", "ambiguous", "similar"), "invalid layout")
+    links = layout.get("links")
+    require(isinstance(links, list) and
+            (3 <= len(links) <= 10 if layout["status"] == "similar" else not links),
+            "invalid layout count")
+    used = [set(), set()]
+    for link in links:
+        require(isinstance(link, list) and len(link) == 2, "invalid layout link")
+        for index, seen, shapes in zip(link, used, sides):
+            require(type(index) is int and 0 <= index < len(shapes) and index not in seen,
+                    "invalid layout index")
+            seen.add(index)
+        require(sides[0][link[0]]["kind"] == sides[1][link[1]]["kind"], "invalid layout types")
+    return {"status": layout["status"], "links": links}
+
+
 def load_report(path):
     require(Path(path).stat().st_size <= 64 * 1024 * 1024, "match report exceeds 64 MiB")
     raw = Path(path).read_bytes()
@@ -32,6 +65,7 @@ def load_report(path):
     require(isinstance(data.get("images"), list) and isinstance(data.get("pairs"), list),
             "invalid image or pair list")
     images = {}
+    outlines = {}
     excluded = 0
     ids = set()
     for item in data["images"]:
@@ -47,6 +81,8 @@ def load_report(path):
         dims = item.get("analysis_size_px")
         require(isinstance(dims, list) and len(dims) == 2
                 and all(type(n) is int and 0 < n <= size for n in dims), "invalid dimensions")
+        if settings["detector"] == "detail" and "contours" in item:
+            outlines[item["id"]] = _outlines(item["contours"], dims)
         images[item["id"]] = [item["path"], item["sha256"], dims]
     check_batch(len(images), len(data["pairs"]))
     total_points = 0
@@ -62,6 +98,9 @@ def load_report(path):
         status = pair.get("status")
         require(status in ("candidate", "rejected", "error"), "invalid pair status")
         entry = {"ids": keys, "status": status}
+        if "layout" in pair:
+            require(all(k in outlines for k in keys), "missing layout contours")
+            entry["layout"] = _layout(pair["layout"], [outlines[k] for k in keys])
         if settings["detector"] == "detail" and pair.get("silhouette") is not None:
             shape = pair["silhouette"]
             scores = shape.get("iou_by_quarter_turn") if isinstance(shape, dict) else None
@@ -89,6 +128,8 @@ def load_report(path):
     require(pairs, "no evaluated pairs available for review")
     run = {"detector": settings["detector"], "hash": hashlib.sha256(raw).hexdigest(),
            "pairs": pairs, "excluded": excluded, "partial": bool(data.get("incomplete"))}
+    if outlines:
+        run["contours"] = outlines
     return images, size, run
 
 

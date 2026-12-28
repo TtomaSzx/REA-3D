@@ -16,7 +16,7 @@ button[aria-pressed=true],#save{background:var(--accent);color:#0b2b23;border-co
 .row{justify-content:space-between}.tabs{gap:5px}.tabs button{min-width:70px}
 .layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(245px,23%);gap:18px;margin:20px 0}
 .panel{background:#182026;border:1px solid var(--line);border-radius:13px;overflow:hidden;min-width:0}
-.pad{padding:16px}.tools{gap:14px;padding:12px 16px;border-bottom:1px solid var(--line)}label{display:inline-flex;align-items:center;gap:6px}
+.pad{padding:16px}.tools{gap:14px;padding:12px 16px;border-bottom:1px solid var(--line)}[hidden]{display:none!important}label{display:inline-flex;align-items:center;gap:6px}
 input{accent-color:var(--accent);margin:0}input[type=range]{width:90px}
 #zoom{margin-left:auto;display:flex;gap:4px}#zoom button{padding:5px 11px}
 .viewport{background:#0a0f12;max-height:68vh;overflow:auto}
@@ -46,6 +46,7 @@ aside .pad+.pad{border-top:1px solid var(--line)}
 <label><input type="checkbox" id="lines" checked>Linhas</label>
 <label><input type="checkbox" id="markers" checked>Pontos</label>
 <label><input type="checkbox" id="grid">Áreas sem pontos</label>
+<label id="outlineTool" hidden><input type="checkbox" id="outlines" checked>Contornos 2D</label>
 <label>Limite <input id="amount" type="range" min="1" max="1" value="1"><output id="limit"></output></label>
 <div id="zoom"><button id="minus" aria-label="Reduzir">−</button><button id="fit" title="Ajustar à largura">100%</button><button id="plus" aria-label="Ampliar">+</button></div>
 </div>
@@ -54,6 +55,7 @@ aside .pad+.pad{border-top:1px solid var(--line)}
 <div class="pad">
 <div class="row"><h2 id="summary"></h2><span id="model" class="muted"></span></div>
 <p class="muted" id="help"></p>
+<p id="layoutInfo" class="muted" hidden></p>
 <p class="warn" id="shape" hidden></p>
 <p id="gridInfo" class="warn" hidden>As células laranja não contêm correspondências candidatas. Verifique se mostram a peça ou apenas o fundo antes de refazer a captura.</p>
 <div id="inspection">
@@ -97,6 +99,31 @@ function context(canvas,w,h){
  canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale);
  const ctx=canvas.getContext('2d');ctx.scale(canvas.width/w,canvas.height/h);return ctx;
 }
+function drawOutlines(ctx,frames){
+ if(!pair.layout||!$('outlines').checked)return;
+ ctx.save();
+ pair.ids.forEach((id,side)=>{
+   run.contours[id].forEach(({kind,outline},index)=>{
+     const n=pair.layout.links.findIndex(link=>link[side]===index);
+     const color=kind==='ellipse'?'#8edbff':'#f8a5ff';
+     const points=outline.map(v=>frames[side](...v));
+     ctx.beginPath();
+     points.forEach(p=>ctx.lineTo(...p));ctx.closePath();
+     ctx.strokeStyle='#091421';ctx.lineWidth=3.5;ctx.stroke();
+     ctx.strokeStyle=color;ctx.lineWidth=1.7;ctx.stroke();
+     if(n>=0){
+       const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
+       const top=Math.min(...ys),bottom=Math.max(...ys);
+       const x=(Math.max(...xs)+Math.min(...xs))/2;
+       const y=top>=22?top-12:bottom+12;
+       ctx.fillStyle='#091421';ctx.fillRect(x-8,y-9,17,17);
+       ctx.fillStyle=color;ctx.font='bold 12px system-ui';ctx.textAlign='center';
+       ctx.fillText(n+1,x,y+4);
+     }
+   });
+ });
+ ctx.restore();
+}
 function draw(){
  if(!pair)return;
  const canvas=$('scene'),width=$('viewport').clientWidth*zoom;
@@ -117,6 +144,7 @@ function draw(){
  $('gridInfo').hidden=!count||!$('grid').checked;
  $('limit').textContent=count;
  dots=[];
+ drawOutlines(ctx,frames);
  if(!count)return;
  if($('grid').checked){
    pair.ids.forEach((id,j)=>{
@@ -199,6 +227,7 @@ function list(){
    b.classList.toggle('active',p===pair);
    const label=document.createElement('span');
    label.textContent=p.points?p.points.length+' pontos':p.status==='error'?'Erro':'Rejeitado';
+   if(p.layout?.links.length)label.textContent+=' · '+p.layout.links.length+' formas';
    b.append(label);$('pairs').append(b);
  }
  const possible=filter?ids.length-1:ids.length*(ids.length-1)/2;
@@ -228,6 +257,14 @@ function choose(p){
  $('help').textContent=n?'Selecione um ponto ou use o controle para revisar todos. Amarelo indica seleção e vermelho indica suspeita. Verifique se as linhas ligam a mesma parte da peça.':run.detector==='detail'?
    'Confira a máscara e procure detalhes visíveis nas duas fotos, como ranhuras ou inscrições. Se faltarem, mantenha o par sem ligação.':
    'Tente uma vista intermediária, com mais textura e iluminação uniforme.';
+ $('outlineTool').hidden=$('layoutInfo').hidden=!p.layout;
+ if(p.layout){
+   const counts=p.ids.map(id=>run.contours[id].length).join(' e ');
+   const result={insufficient:'Faltam formas para comparar.',ambiguous:'Mais de uma disposição possível.',
+     inconsistent:'Sem disposição compatível.',similar:p.layout.links.length+' formas com disposição semelhante. Confira os números nas duas fotos.'};
+   $('layoutInfo').textContent='Contornos 2D · '+counts+' nas respectivas fotos. Azul indica elipses e lilás indica retângulos. '+
+     result[p.layout.status]+' Essas sugestões ficam fora do grafo.';
+ }
  $('shape').hidden=!p.silhouette;
  $('shape').textContent=p.silhouette?'Silhuetas · IoU em 0°, 90°, 180° e 270°: '+
    p.silhouette.map(v=>v.toFixed(3).replace('.',',')).join(' · ')+
@@ -269,7 +306,7 @@ $('scene').onclick=e=>{
  }
  if(index>=0)focusPoint(index);
 };
-for(const id of ['amount','markers','lines','grid'])$(id).oninput=draw;
+for(const id of ['amount','markers','lines','grid','outlines'])$(id).oninput=draw;
 $('point').oninput=e=>focusPoint(Number(e.target.value));
 $('flag').onclick=()=>{
  const o=opinion();
