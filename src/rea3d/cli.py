@@ -231,7 +231,8 @@ def main(argv=None):
     match = vision_sub.add_parser("match", help="compare image pairs using OpenCV")
     match.add_argument("input", type=Path)
     match.add_argument("--output", required=True, type=Path)
-    match.add_argument("--detector", choices=("sift", "orb"), default="sift")
+    match.add_argument("--detector", choices=("sift", "orb", "detail"), default="sift",
+                       help="use detail for weak contrast on the part")
     match.add_argument("--max-side", type=int, default=1024)
     match.add_argument("--regions", type=Path, help="private regions JSON from vision adapt")
     match.add_argument("--window", type=int, help="compare only the next N unique images")
@@ -246,7 +247,8 @@ def main(argv=None):
     evaluation.add_argument("--regions", type=Path, required=True, help="reviewed target boxes from adapt")
     evaluation.add_argument("--labels", type=Path, help="optional independent pair annotations")
     evaluation.add_argument("--truth-masks", type=Path, help="optional independent 0/255 PNGs for IoU")
-    evaluation.add_argument("--detector", choices=("both", "sift", "orb"), default="both")
+    evaluation.add_argument("--detector", choices=("both", "sift", "orb", "detail", "all"),
+                            default="both", help="both = SIFT + ORB, all includes detail")
     evaluation.add_argument("--max-side", type=int, default=1024)
     evaluation.add_argument("--window", type=int)
     args = parser.parse_args(argv)
@@ -322,6 +324,13 @@ def main(argv=None):
                     from rea3d.matching import match_directory
                     report = match_directory(args.input, args.output, args.detector,
                                              args.max_side, args.window, args.regions)
+                    if args.detector == "detail":
+                        rows = [r["detail"] for r in report["images"] if "detail" in r]
+                        print("Vistas com menos de 12 pontos após filtragem:",
+                              sum(r["status"] != "extracted" for r in rows), "de", len(rows))
+                        shapes = [p["silhouette"] for p in report["pairs"] if p.get("silhouette")]
+                        if shapes:
+                            print("Pares com comparação auxiliar de silhuetas:", len(shapes))
                     if args.regions:
                         print("Fotos sem região utilizável:", report["unlocalized"])
                         if not report["graph"]["edges"]:

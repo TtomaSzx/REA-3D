@@ -25,7 +25,7 @@ def load_report(path):
     require(isinstance(data, dict) and data.get("pipeline") == "rea3d.vision.match"
             and data.get("report_version") == "1.0", "expected match-report.json v1.0")
     settings = data.get("settings")
-    require(isinstance(settings, dict) and settings.get("detector") in ("sift", "orb"),
+    require(isinstance(settings, dict) and settings.get("detector") in ("sift", "orb", "detail"),
             "invalid detector")
     size = settings.get("max_side")
     require(type(size) is int and 64 <= size <= 2048, "invalid analysis resolution")
@@ -62,6 +62,13 @@ def load_report(path):
         status = pair.get("status")
         require(status in ("candidate", "rejected", "error"), "invalid pair status")
         entry = {"ids": keys, "status": status}
+        if settings["detector"] == "detail" and pair.get("silhouette") is not None:
+            shape = pair["silhouette"]
+            scores = shape.get("iou_by_quarter_turn") if isinstance(shape, dict) else None
+            require(isinstance(scores, list) and len(scores) == 4 and all(
+                type(n) in (int, float) and 0 <= n <= 1 for n in scores
+            ), "invalid silhouette scores")
+            entry["silhouette"] = scores
         if status == "candidate":
             points = pair.get("inlier_xyxy")
             limits = images[keys[0]][2] + images[keys[1]][2]

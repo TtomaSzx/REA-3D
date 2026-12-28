@@ -2,7 +2,9 @@
 
 O comando `rea3d vision evaluate` ajuda a responder duas perguntas. Os pontos em comum ficam na peça ou no ambiente? Ao restringir a busca à peça, quantos pares com sobreposição deixam de ser encontrados?
 
-O programa executa duas comparações por detector. `full` usa o quadro inteiro e `marked` usa a caixa verde menos as exclusões vermelhas ou os pixels revisados no [editor](segmentation.md). O campo `selection` identifica `boxes` ou `reviewed_pixels`. Resolução, janela, grupos e ajuste de contraste permanecem iguais. Você recebe os relatórios de cada execução e um resumo. Esse é um ensaio de correspondência entre imagens. Ele não certifica identidade do objeto, pose, escala ou medidas.
+O programa executa duas comparações por detector. `full` usa o quadro inteiro e `marked` usa a caixa verde menos as exclusões vermelhas ou os pixels revisados no [editor](segmentation.md). O campo `selection` identifica `boxes` ou `reviewed_pixels`. Resolução, janela e grupos permanecem iguais. O modo `detail` calcula contraste local sobre a área disponível em cada execução. SIFT e ORB preservam o ajuste CLAHE escolhido. Você recebe os relatórios de cada execução e um resumo. Esse é um ensaio de correspondência entre imagens. Ele não certifica identidade do objeto, pose, escala ou medidas.
+
+Por padrão, `--detector both` executa SIFT e ORB. `--detector detail` usa apenas [realce local](detail.md) e `--detector all` executa os três modos, com seis comparações de lote no total. As pontuações auxiliares de silhueta ficam no relatório `detail-marked/match-report.json` para regiões v3. Elas não alteram as métricas de pares.
 
 ## Reproduzir sem fotos particulares
 

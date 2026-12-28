@@ -153,7 +153,7 @@ def evaluate(source, output, regions, *, labels=None, truth_masks=None,
     source, output, regions = Path(source), Path(output), Path(regions)
     if not source.is_dir() or output.resolve().is_relative_to(source.resolve()):
         raise ValueError("Escolha uma pasta de fotos e uma saída nova fora dela.")
-    if detector not in ("sift", "orb", "both") or not 64 <= max_side <= 2048:
+    if detector not in ("sift", "orb", "both", "detail", "all") or not 64 <= max_side <= 2048:
         raise ValueError("Detector ou resolução inválida.")
     paths, root = _inputs(source)
     if len(paths) < 2:
@@ -183,7 +183,7 @@ def evaluate(source, output, regions, *, labels=None, truth_masks=None,
         report["segmentation"] = _mask_scores(truth, annotations)
 
     private_dir(output)
-    methods = ("sift", "orb") if detector == "both" else (detector,)
+    methods = {"both": ("sift", "orb"), "all": ("sift", "orb", "detail")}.get(detector, (detector,))
     for method in methods:
         runs, coverage = {}, {}
         for mode in ("full", "marked"):

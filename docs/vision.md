@@ -1,4 +1,4 @@
-# REA Vision — v0.2.7
+# REA Vision — v0.2.8
 
 Primeira implementação computacional do REA-3D. Este módulo trabalha localmente sobre arquivos de imagem, sem enviar fotografias para serviços externos. Não produz malhas, nuvens de pontos, poses, medidas reais ou probabilidades de sucesso.
 
@@ -104,6 +104,8 @@ rea3d vision match captures/ --detector orb --output artifacts/match-orb
 ```
 
 O comando lê diretamente as imagens e usa a mesma orientação e resolução de análise de `scan`. Dispensa um relatório prévio. Examina o quadro inteiro, inclusive o fundo. Em fotografias de uma peça sobre um tecido estampado, uma ligação pode ser sustentada pelo tecido. Antes de usar a ligação, confira onde os pontos caíram em ambas as imagens.
+
+Em superfícies de baixo contraste, experimente o [modo detail](detail.md). Ele usa normalização local e uma margem para excluir pontos nas bordas. O modo padrão continua sendo SIFT.
 
 ### Como interpretar match-report.json
 

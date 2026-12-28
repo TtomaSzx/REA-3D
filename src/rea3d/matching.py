@@ -154,8 +154,8 @@ def pair_budget(count, window):
 
 def match_directory(source, output, detector="sift", max_side=1024, window=None, regions=None, *, whole_frame=False):
     source, output = Path(source), Path(output)
-    if detector not in ("sift", "orb") or not 64 <= max_side <= 2048:
-        raise ValueError("choose sift or orb and a max-side from 64 to 2048")
+    if detector not in ("sift", "orb", "detail") or not 64 <= max_side <= 2048:
+        raise ValueError("choose sift, orb or detail and a max-side from 64 to 2048")
     paths, root = _inputs(source)
     if len(paths) < 2:
         raise ValueError("matching requires at least two images")
@@ -163,12 +163,19 @@ def match_directory(source, output, detector="sift", max_side=1024, window=None,
         raise ValueError("output directory must be outside the input directory")
     width, upper = pair_budget(len(paths), window)
     mask_mode = "none"
+    selection = None
     if regions is not None:
         from .adaptive import load_regions, prepare, unpack
         selection = load_regions(regions, {p.relative_to(root).as_posix() for p in paths})
         mask_mode = "none" if selection["version"] >= 2 else "auto"
+    compare_shapes = (detector == "detail" and selection is not None
+                      and selection["version"] == 3 and not whole_frame)
     private_dir(output)
-    if detector == "sift":
+    if detector == "detail":
+        from . import detail
+        extractor = cv2.SIFT_create(nfeatures=LIMIT * 2, contrastThreshold=detail.CONTRAST)
+        norm = cv2.NORM_L2
+    elif detector == "sift":
         extractor, norm = cv2.SIFT_create(nfeatures=LIMIT), cv2.NORM_L2
     else:
         extractor, norm = cv2.ORB_create(nfeatures=LIMIT), cv2.NORM_HAMMING
@@ -190,7 +197,7 @@ def match_directory(source, output, detector="sift", max_side=1024, window=None,
             if digest in seen:
                 record.update(status="duplicate", duplicate_of=seen[digest])
                 continue
-            mask, group = None, ""
+            mask, group, shape = None, "", None
             if regions:
                 item = selection["images"].get(record["path"])
                 if not item or item["sha256"] != digest:
@@ -211,6 +218,9 @@ def match_directory(source, output, detector="sift", max_side=1024, window=None,
                             raise ValueError("incorrect reviewed mask resolution")
                     candidate = unpack(item["mask"], size)
                 group = item["group"].strip()
+                if detector == "detail":
+                    # Keep CLAHE tiles outside the selection out of the new descriptor.
+                    item = {**item, "clahe": False}
                 rgb, mask, method = prepare(rgb, candidate, item, selection["manual_only"])
                 record["mask_method"] = item.get("method") or details["mask"]["method"]
                 record.update(region=method, selection={k: v for k, v in item.items() if k != "mask"},
@@ -219,7 +229,12 @@ def match_directory(source, output, detector="sift", max_side=1024, window=None,
                     # Keep grouping and contrast identical for the paired control.
                     mask = None
                     record.update(region="whole_frame", active_fraction=1.0)
-            current = _features(rgb, extractor, mask)
+            if detector == "detail":
+                if compare_shapes:
+                    shape = detail.silhouette(mask)
+                current, record["detail"] = detail.extract(rgb, extractor, mask, LIMIT)
+            else:
+                current = _features(rgb, extractor, mask)
         except (OSError, ValueError, SyntaxError, OverflowError, TypeError, KeyError,
                 IndexError, Image.DecompressionBombError, cv2.error) as exc:
             record.update(status="error", error_type=type(exc).__name__)
@@ -228,11 +243,13 @@ def match_directory(source, output, detector="sift", max_side=1024, window=None,
         seen[digest] = key
         record.update(status="ok", keypoints=len(current[0]))
         nodes.append(key)
-        for other, prior, prior_size, prior_group in active:
+        for other, prior, prior_size, prior_group, prior_shape in active:
             if group != prior_group:
                 different_groups += 1
                 continue
             pair = {"images": [other, key]}
+            if compare_shapes:
+                pair["silhouette"] = detail.compare_silhouettes(prior_shape, shape)
             try:
                 matches = _compare(prior, current, norm)
                 points = matches.pop("points", None)
@@ -245,7 +262,7 @@ def match_directory(source, output, detector="sift", max_side=1024, window=None,
             total_points += len(pair.get("inlier_xyxy", []))
             check_points(total_points)
             pairs.append(pair)
-        active.append((key, current, size, group))
+        active.append((key, current, size, group, shape))
     possible = len(nodes) * (len(nodes) - 1) // 2
     errors = sum(p["status"] == "error" for p in pairs)
     coverage = {"upper_bound": upper, "possible": possible, "evaluated": len(pairs) - errors,
@@ -261,11 +278,19 @@ def match_directory(source, output, detector="sift", max_side=1024, window=None,
               "incomplete": failed or len(nodes) < 2,
               "limitations": ["Candidate links can follow the background.",
                               "Hull coverage is not physical overlap, depth or precision."]}
+    if detector == "detail":
+        report["settings"]["detail"] = detail.settings()
+        if compare_shapes:
+            report["limitations"].append("Silhouette IoU describes selected shapes only, never point support.")
+        report["limitations"].append("Local contrast may amplify noise, compression and reflections.")
     if regions:
         report["settings"]["regions_version"] = selection["version"]
         report["settings"]["manual_only"] = selection["manual_only"]
         report["unlocalized"] = sum(r.get("region") in ("empty", "unlocalized") for r in images)
-        report["limitations"].append("Masks constrain keypoint centers only. Inspect the original photos.")
+        if detector == "detail":
+            report["limitations"].append("Interior filtering can remove useful thin features.")
+        else:
+            report["limitations"].append("Masks constrain keypoint centers only. Inspect the original photos.")
     with private_file(output / "match-report.json") as handle:
         json.dump(report, handle, ensure_ascii=False, allow_nan=False, indent=2)
         handle.write("\n")

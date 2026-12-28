@@ -38,6 +38,6 @@ As regras são heurísticas. Uma proposta pode incluir fundo ou perder material 
 
 ## Compatibilidade e privacidade
 
-A entrada aceita regiões v1 e v2 com caixas. A saída v3 guarda os pixels revisados, as caixas, exclusões, grupo, contraste e hash da captura. O formato usa bits em ordem de linha, do bit mais significativo ao menos significativo. `match` e `evaluate` verificam o vínculo com a foto e reaplicam os limites após redimensionar pelo vizinho mais próximo. Só o centro de cada ponto é restringido. A vizinhança do descritor pode incluir fundo.
+A entrada aceita regiões v1 e v2 com caixas. A saída v3 guarda os pixels revisados, as caixas, exclusões, grupo, contraste e hash da captura. O formato usa bits em ordem de linha, do bit mais significativo ao menos significativo. `match` e `evaluate` verificam o vínculo com a foto e reaplicam os limites após redimensionar pelo vizinho mais próximo. SIFT e ORB restringem o centro do ponto, e a vizinhança do descritor pode incluir fundo. O [modo detail](detail.md) também filtra pontos próximos à borda e compara as silhuetas.
 
 Até 128 arquivos, 32 MiB de regiões e 48 MiB de prévias codificadas. Use lotes menores se necessário. Uma falha pode deixar uma saída parcial. Não reutilize essa pasta. O HTML inclui imagens e nomes. Preserve-o em local privado, inclusive na pasta de downloads. Veja o [guia de compartilhamento](photography-guide.md#originais-e-compartilhamento).
