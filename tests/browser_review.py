@@ -12,6 +12,29 @@ from playwright.sync_api import sync_playwright
 
 
 class BrowserReview(unittest.TestCase):
+    def test_verification_summary_offline(self):
+        import runpy
+        from rea3d.verification import verify
+        example = Path(__file__).resolve().parents[1]/"examples/vision-synthetic/verify.py"
+        with tempfile.TemporaryDirectory() as folder, sync_playwright() as playwright:
+            root = Path(folder)
+            runpy.run_path(str(example))["generate"](root)
+            verify(root/"photos", root/"out", root/"regions.json", labels=root/"pairs.json")
+            browser = playwright.chromium.launch(executable_path=os.environ.get("REA_CHROME"))
+            for width in (390,1280):
+                page = browser.new_page(viewport={"width":width,"height":850}, offline=True)
+                page.set_default_timeout(5000)
+                page.goto((root/"out/verification.html").as_uri())
+                self.assertEqual(page.locator("nav a").count(), 3)
+                page.click("summary")
+                self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=innerWidth"))
+                page.locator("nav a").last.click()
+                self.assertTrue(page.url.endswith("#c2"))
+                self.assertIn("Ciclo consistente", page.inner_text("#c2"))
+                self.assertEqual(page.locator("img,script").count(), 0)
+                page.close()
+            browser.close()
+
     def test_contours_without_point_support(self):
         import runpy
         from rea3d.matching import match_directory

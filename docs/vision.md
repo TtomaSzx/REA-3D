@@ -1,4 +1,4 @@
-# REA Vision — v0.2.9
+# REA Vision — v0.2.10
 
 Primeira implementação computacional do REA-3D. Este módulo trabalha localmente sobre arquivos de imagem, sem enviar fotografias para serviços externos. Não produz malhas, nuvens de pontos, poses, medidas reais ou probabilidades de sucesso.
 
@@ -130,6 +130,10 @@ rea3d vision match captures/pair-demo --output artifacts/pair-demo
 ```
 
 O gerador cria uma textura A, uma transformação em perspectiva B e uma textura independente C. O resultado esperado é um par candidato A–B e C isolada. Contagens exatas podem variar entre versões. Este exemplo verifica a operação em condições controladas. A avaliação com capturas independentes de objetos físicos permanece pendente.
+
+## Verificação entre resoluções
+
+[`vision verify`](verification.md) aplica o modo `detail` em duas ou três resoluções e compara a localização dos pontos, as formas visíveis e os ciclos entre três imagens. Aceita de 2 a 16 arquivos, antes de excluir duplicatas.
 
 ## Avaliação por lote
 
