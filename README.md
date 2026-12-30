@@ -2,11 +2,11 @@
 
 **[Instalar](#instalar) · [Atualizar](#atualizar) · [Testar sem fotos](#testar-sem-fotos) · [Avaliar resultados](docs/evaluation.md) · [Adaptar ao pedido](docs/adaptive-intake.md) · [Reconhecimento local](docs/recognition.md) · [Usar suas fotos](#usar-suas-fotos) · [Histórico de versões](CHANGELOG.md) · [Contribuir](CONTRIBUTING.md)**
 
-O **REA-3D** (Reverse Engineering Architecture 3D) ajuda a documentar objetos físicos e comparar fotografias para projetos de engenharia reversa. A **v0.2.9** combina o pedido em português com a inspeção de fotos, valida manifestos e permite revisar os pontos em comum entre imagens em um HTML interativo local. A reconstrução automática de malhas 3D ainda está no [roadmap](docs/roadmap.md).
+O **REA-3D** (Reverse Engineering Architecture 3D) ajuda a documentar objetos físicos e comparar fotografias para projetos de engenharia reversa. A **v0.2.10** combina o pedido em português com a inspeção de fotos, valida manifestos e permite revisar os pontos em comum entre imagens em um HTML interativo local. A reconstrução automática de malhas 3D ainda está no [roadmap](docs/roadmap.md).
 
-Quer usar apenas as instruções em um chat de IA? Abra o [Master Prompt v1.12](prompts/REA-3D-MASTER.md) e siga o [guia de uso do prompt](#use-o-prompt-em-um-agente-externo). Essa opção dispensa a instalação local.
+Quer usar apenas as instruções em um chat de IA? Abra o [Master Prompt v1.13](prompts/REA-3D-MASTER.md) e siga o [guia de uso do prompt](#use-o-prompt-em-um-agente-externo). Essa opção dispensa a instalação local.
 
-**Novo na v0.2.9.** Em peças lisas, o modo `detail` procura elipses e retângulos nas áreas marcadas. Abra a [demonstração de contornos 2D](docs/contours.md#teste-sem-fotos) para comparar a posição dessas formas em duas vistas, mesmo quando faltam pontos em comum.
+**Novo na v0.2.10.** O comando [`vision verify`](docs/verification.md) compara resoluções e verifica se o mesmo ponto pode ser seguido por três fotos. O relatório separa os contornos 2D das correspondências geométricas e mostra o que ficou sem avaliação. [Experimente sem fotos próprias](docs/verification.md#exemplo-reproduzível).
 
 O Vision permite [localizar uma peça por referência, procurar objetos comuns e sinalizar mãos](docs/recognition.md). Cada caixa pode ser aceita, corrigida ou ignorada. Os detectores são opcionais.
 
@@ -79,6 +79,8 @@ git log -1 --oneline
 rea3d validate examples/nimbo-110/project.json
 ```
 
+**Atualizando da v0.2.9?** Confira `rea3d vision verify --help`. Reutilize o JSON de caixas marcadas ou de pixels revisados. A verificação precisa das fotos originais e de uma pasta de saída nova. Sem dependências novas ou migração.
+
 **Atualizando da v0.2.8?** Reutilize suas caixas ou máscaras revisadas. Rode `vision match` novamente com `--detector detail --regions` e o caminho do JSON, em uma saída nova. Gere outro HTML com `vision review` para ver **Contornos 2D**. Relatórios antigos continuam legíveis. Não há novas dependências.
 
 **Atualizando da v0.2.7?** Confira `rea3d vision match --help` e procure `detail`. Use `vision evaluate --detector all` para comparar os três modos. Não há dependências novas nem migração. Reutilize suas regiões e escolha uma nova pasta de saída.
@@ -147,7 +149,13 @@ rea3d vision match captures/meu-objeto --regions artifacts/recorte-01/pixels-rev
 rea3d vision review captures/meu-objeto --report artifacts/detalhes-01/match-report.json --output artifacts/detalhes-01/revisao.html
 ```
 
-Abra `revisao.html` e verifique se as linhas seguem detalhes da peça. A semelhança entre silhuetas pode ajudar na inspeção mesmo quando não há correspondências suficientes. Ative **Contornos 2D** para conferir quais formas têm posições compatíveis. Compare os números nas duas imagens e procure possíveis reflexos ou padrões do fundo. Consulte os [limites do modo detail](docs/detail.md).
+Para conferir se os resultados se repetem, use de 2 a 16 fotos e uma seleção por vista. Com três ou mais fotos, o programa também procura ciclos entre as vistas.
+
+```sh
+rea3d vision verify captures/meu-objeto --regions artifacts/recorte-01/pixels-reviewed.json --output artifacts/verificacao-01
+```
+
+Abra `artifacts/verificacao-01/verification.html` para comparar os tamanhos. Consulte [como interpretar o relatório](docs/verification.md). Para conferir as fotos da análise anterior, abra `revisao.html` e verifique se as linhas seguem detalhes da peça. A semelhança entre silhuetas pode ajudar na inspeção mesmo quando não há correspondências suficientes. Ative **Contornos 2D** para conferir quais formas têm posições compatíveis. Compare os números nas duas imagens e procure possíveis reflexos ou padrões do fundo. Consulte os [limites do modo detail](docs/detail.md).
 
 ### Verificar se os pontos pertencem à peça
 
@@ -211,7 +219,7 @@ Execute `init` uma vez. Edite `project.json` com os dados revisados e repita `va
 4. Peça a análise das evidências e a seleção do método adequado.
 5. Solicite um inventário de evidências, hipóteses e um manifesto JSON; revise os dados e forneça novas referências. Se o agente tiver ferramentas 3D, peça a reconstrução como etapa separada.
 
-**O REA-3D v0.2.9 não gera modelos 3D nem exporta malhas.** Um agente externo com ferramentas pode executar as etapas disponíveis; um chat sem ferramentas deve limitar suas afirmações à análise que realmente consegue realizar. Nenhum dos dois deve declarar uma reconstrução ou teste que não executou.
+**O REA-3D v0.2.10 não gera modelos 3D nem exporta malhas.** Um agente externo com ferramentas pode executar as etapas disponíveis; um chat sem ferramentas deve limitar suas afirmações à análise que realmente consegue realizar. Nenhum dos dois deve declarar uma reconstrução ou teste que não executou.
 
 ![Fluxo conceitual REA-3D: fotografias, reconstrução, malha 3D e modelo de engenharia reversa](docs/images/rea3d-overview.webp)
 
@@ -260,7 +268,7 @@ Esta camada reúne imagens, vídeos, manuais, desenhos, especificações e medi�
 
 ### 2. REA Vision — análise computacional
 
-Transforma fotografias em informações úteis à reconstrução. A v0.2.9 calcula métricas de luminosidade e nitidez, metadados ópticos, hashes, orientação EXIF e máscaras candidatas. O fluxo adaptativo também trata variações suaves de luz no fundo e sugere recortes por GrabCut em cenas complexas. O comando `vision match` compara características locais com OpenCV e filtra os pares por consistência geométrica usando RANSAC. Correção de distorção e segmentação semântica permanecem planejadas.
+Transforma fotografias em informações úteis à reconstrução. A v0.2.10 calcula métricas de luminosidade e nitidez, metadados ópticos, hashes, orientação EXIF e máscaras candidatas. O fluxo adaptativo também trata variações suaves de luz no fundo e sugere recortes por GrabCut em cenas complexas. O comando `vision match` compara características locais com OpenCV e filtra os pares por consistência geométrica usando RANSAC. Correção de distorção e segmentação semântica permanecem planejadas.
 
 **Saídas atuais:** relatório JSON de imagens e máscaras PNG candidatas, quando solicitadas. Veja [REA Vision](docs/vision.md). A comparação produz um grafo de ligações candidatas e coordenadas correspondentes. O comando `vision review` gera um HTML local para revisar os pares e exportar um parecer em JSON. A estimação de poses permanece planejada.
 
@@ -311,7 +319,7 @@ Converte o resultado efetivamente produzido para o formato adequado à aplicaç�
 | STL | Prototipagem quando a malha e a escala forem verificadas |
 | JSON | Parâmetros, evidências e relações de montagem |
 
-A v0.2.9 gera manifestos e relatórios JSON, máscaras PNG e HTML para revisão de fotos. A exportação de geometria 3D permanece planejada.
+A v0.2.10 gera manifestos e relatórios JSON, máscaras PNG e HTML para revisão de fotos. A exportação de geometria 3D permanece planejada.
 
 </details>
 
@@ -329,7 +337,7 @@ A metodologia classifica as características do objeto para evitar que estimativ
 
 ### Captura com e sem referência dimensional
 
-O REA-3D adapta a reconstrução aos recursos que cada usuário tem no momento. O **Master Prompt v1.12** inclui captura com régua, trena, paquímetro, medidas escritas, referências padronizadas, alvos calibrados, sensores e combinações de escalas.
+O REA-3D adapta a reconstrução aos recursos que cada usuário tem no momento. O **Master Prompt v1.13** inclui captura com régua, trena, paquímetro, medidas escritas, referências padronizadas, alvos calibrados, sensores e combinações de escalas.
 
 | Situação | Estratégia |
 | --- | --- |

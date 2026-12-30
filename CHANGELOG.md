@@ -2,6 +2,12 @@
 
 Use o [guia de atualização](README.md#atualizar) para acompanhar a branch `main`. As versões abaixo identificam o código do pacote. Os links apontam para os commits correspondentes. O Master Prompt tem versionamento próprio.
 
+## 0.2.10
+
+- [Verificação entre vistas](docs/verification.md) com `vision verify`. O modo compara duas ou três resoluções, separa formas de pontos e confere ciclos em trios de fotos. As métricas de sobreposição aceitam rótulos independentes.
+- O resumo HTML funciona offline e não inclui fotos. Cada resolução mantém um relatório de pontos para revisão local. O [exemplo reproduzível](docs/verification.md#exemplo-reproduzível) inclui perspectiva, iluminação diferente, oclusão marcada e um controle negativo.
+- [Atualize o ambiente](README.md#atualizar) e confira `rea3d vision verify --help`. Sem novas dependências ou migração. Master Prompt v1.13.
+
 ## 0.2.9
 
 - O modo `detail` procura [contornos 2D](docs/contours.md) nas áreas marcadas e compara a posição relativa de elipses e retângulos. A revisão offline mostra as formas e identifica empates, inclusive em pares sem suporte geométrico.

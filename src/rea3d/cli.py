@@ -236,6 +236,14 @@ def main(argv=None):
     match.add_argument("--max-side", type=int, default=1024)
     match.add_argument("--regions", type=Path, help="private regions JSON from vision adapt")
     match.add_argument("--window", type=int, help="compare only the next N unique images")
+    verify = vision_sub.add_parser("verify", help="check repeated matches and three-view tracks")
+    verify.add_argument("input", type=Path)
+    verify.add_argument("--regions", type=Path, required=True)
+    verify.add_argument("--output", type=Path, required=True)
+    verify.add_argument("--sizes", type=int, nargs="+", default=None,
+                        help="two or three increasing pixel limits (default adapts to smallest view)")
+    verify.add_argument("--labels", type=Path, help="optional independent overlap labels")
+    verify.add_argument("--window", type=int)
     review = vision_sub.add_parser("review", help="create a private offline HTML with photo previews")
     review.add_argument("input", type=Path, help="original image directory")
     review.add_argument("--report", type=Path, required=True)
@@ -288,6 +296,19 @@ def main(argv=None):
                     print(f"Propostas: {report['candidates']} | Fotos únicas: {report['unique']}")
                     print("Revise todas as fotos em", args.output / "pixels.html")
                     return 0
+                if args.vision_command == "verify":
+                    from rea3d.verification import verify
+                    report = verify(args.input, args.output, args.regions, sizes=args.sizes,
+                                    window=args.window, labels=args.labels)
+                    print("Pares fora da janela ou em grupos diferentes:",
+                          report["runs"][0]["coverage"]["not_evaluated"])
+                    for check in report["comparisons"]:
+                        print(*check["sizes"], "px | Pares repetidos:", check["counts"].get("repeated", 0),
+                              "| Trios consistentes:", sum(c["status"] == "consistent" for c in check["cycles"]))
+                    if report["incomplete"]:
+                        print("Verificação incompleta. Confira a cobertura, as regiões e os tamanhos efetivos.")
+                    print(args.output / "verification.html")
+                    return int(report["incomplete"])
                 if args.vision_command == "evaluate":
                     from rea3d.evaluation import evaluate
                     report = evaluate(args.input, args.output, args.regions, labels=args.labels,
